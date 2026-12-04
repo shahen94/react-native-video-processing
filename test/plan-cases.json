@@ -1,0 +1,77 @@
+{
+  "outputSize": [
+    { "name": "keeps the frame without bounds", "frame": [1280, 720], "max": [null, null], "expected": [1280, 720] },
+    { "name": "scales to a width", "frame": [1280, 720], "max": [640, null], "expected": [640, 360] },
+    { "name": "scales to a height", "frame": [1280, 720], "max": [null, 360], "expected": [640, 360] },
+    { "name": "fits inside a box", "frame": [1280, 720], "max": [640, 640], "expected": [640, 360] },
+    { "name": "fits a portrait frame inside a box", "frame": [720, 1280], "max": [640, 640], "expected": [360, 640] },
+    { "name": "never upscales", "frame": [1280, 720], "max": [3840, 2160], "expected": [1280, 720] },
+    { "name": "rounds odd sizes down to even", "frame": [1279, 719], "max": [null, null], "expected": [1278, 718] },
+    { "name": "rounds scaled sizes down to even", "frame": [1920, 1080], "max": [1000, null], "expected": [1000, 562] },
+    { "name": "never goes below 2x2", "frame": [3, 3], "max": [1, null], "expected": [2, 2] }
+  ],
+  "defaultBitrate": [
+    {
+      "name": "keeps an efficient source's bitrate at the same size",
+      "source": { "bitrate": 937000, "width": 1280, "height": 720, "frameRate": 30 },
+      "output": [1280, 720],
+      "expected": 937000
+    },
+    {
+      "name": "scales the bitrate with the pixel count",
+      "source": { "bitrate": 999000, "width": 1280, "height": 720, "frameRate": 30 },
+      "output": [640, 360],
+      "expected": 249750
+    },
+    {
+      "name": "caps camera footage at 0.1 bits per pixel per frame",
+      "source": { "bitrate": 17000000, "width": 1920, "height": 1080, "frameRate": 30 },
+      "output": [1920, 1080],
+      "expected": 6220800
+    },
+    {
+      "name": "uses the cap when the source reports no bitrate",
+      "source": { "bitrate": 0, "width": 1280, "height": 720, "frameRate": 30 },
+      "output": [1280, 720],
+      "expected": 2764800
+    },
+    {
+      "name": "assumes 30 fps when the frame rate is unknown",
+      "source": { "bitrate": 0, "width": 1280, "height": 720, "frameRate": 0 },
+      "output": [1280, 720],
+      "expected": 2764800
+    },
+    {
+      "name": "follows the source frame rate for the cap",
+      "source": { "bitrate": 40000000, "width": 1920, "height": 1080, "frameRate": 60 },
+      "output": [1920, 1080],
+      "expected": 12441600
+    },
+    {
+      "name": "never goes below 100 kbps",
+      "source": { "bitrate": 50000, "width": 160, "height": 90, "frameRate": 30 },
+      "output": [160, 90],
+      "expected": 100000
+    },
+    {
+      "name": "rounds half a bit per second up",
+      "source": { "bitrate": 999998, "width": 1280, "height": 720, "frameRate": 30 },
+      "output": [640, 360],
+      "expected": 250000
+    }
+  ],
+  "timeRange": [
+    { "name": "covers the whole video by default", "start": null, "end": null, "duration": 3, "expected": [0, 3] },
+    { "name": "keeps a range inside the video", "start": 1, "end": 2.5, "duration": 3, "expected": [1, 2.5] },
+    { "name": "clamps the end to the duration", "start": 1, "end": 10, "duration": 3, "expected": [1, 3] },
+    { "name": "rejects a start at the end", "start": 3, "end": null, "duration": 3, "error": "E_INVALID_OPTIONS" },
+    { "name": "rejects a start past the end", "start": 5, "end": null, "duration": 3, "error": "E_INVALID_OPTIONS" }
+  ],
+  "crop": [
+    { "name": "accepts a crop inside the frame", "crop": [100, 50, 400, 200], "frame": [1280, 720] },
+    { "name": "accepts a crop touching every edge", "crop": [0, 0, 1280, 720], "frame": [1280, 720] },
+    { "name": "accepts a crop in display coordinates", "crop": [0, 0, 720, 640], "frame": [720, 1280] },
+    { "name": "rejects a crop past the right edge", "crop": [1000, 0, 400, 100], "frame": [1280, 720], "error": "E_INVALID_OPTIONS" },
+    { "name": "rejects a crop past the bottom edge", "crop": [0, 700, 100, 100], "frame": [1280, 720], "error": "E_INVALID_OPTIONS" }
+  ]
+}
