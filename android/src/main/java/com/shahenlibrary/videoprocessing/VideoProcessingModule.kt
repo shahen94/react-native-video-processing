@@ -12,6 +12,7 @@ import com.facebook.react.bridge.WritableMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -81,8 +82,10 @@ class VideoProcessingModule(reactContext: ReactApplicationContext) :
     super.invalidate()
   }
 
+  // UNDISPATCHED so the body always starts: cancel() can arrive before a dispatched coroutine runs,
+  // which would skip the try/catch and leave the JS promise pending forever.
   private fun settle(promise: Promise, block: suspend () -> Any?): Job =
-    scope.launch {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
       try {
         promise.resolve(block())
       } catch (error: VideoProcessingError) {
