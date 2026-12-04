@@ -1,6 +1,6 @@
-# Migrating from 1.x to 2.0
+# Migrating from 1.x to 3.0
 
-2.0 is a rewrite for the React Native New Architecture. The native code is new, the API is new, and both platforms now behave the same.
+3.0 is a rewrite for the React Native New Architecture. (2.0.0 on npm is an old build of the 1.x code; skip it.) The native code is new, the API is new, and both platforms now behave the same.
 
 ## Installation
 
@@ -11,7 +11,7 @@ Remove every manual step from 1.x:
 
 ## Removed
 
-| 1.x | 2.0 |
+| 1.x | 3.0 |
 |---|---|
 | `<VideoPlayer />` | Removed. Use `react-native-video` or `expo-video` for playback. |
 | `ProcessingManager` | Replaced by top-level functions, e.g. `ProcessingManager.trim` → `trim`. |
@@ -23,7 +23,7 @@ Remove every manual step from 1.x:
 
 ## Changed
 
-| 1.x | 2.0 |
+| 1.x | 3.0 |
 |---|---|
 | `getVideoInfo` returned `size: { width, height }` (shape differed per platform) | Returns `width` and `height` in display orientation, plus `rotation`, `frameRate`, `bitrate`, `fileSize`, `hasAudio` and `videoCodec`. |
 | `getPreviewForSecond(source, second, maxSize, format)` resolved base64 | `getThumbnail(source, time, { maxWidth, maxHeight, format })` resolves `{ uri, time, width, height }` with a `file://` image. |
@@ -37,7 +37,7 @@ Remove every manual step from 1.x:
 
 The iOS-only native trimmer and the Android-only JS trimmer are replaced by one TypeScript component.
 
-| 1.x prop | 2.0 |
+| 1.x prop | 3.0 |
 |---|---|
 | `source` | `source` (also accepts `{ uri }` and `require()`) |
 | `onChange({ startTime, endTime })` | `onChange` while dragging, `onChangeEnd` on release |
