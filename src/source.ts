@@ -7,7 +7,7 @@ export function resolveSource(source: VideoSource): string {
   if (!uri) {
     throw invalidOptions('source must be a non-empty URI, path or asset');
   }
-  return uri.startsWith('/') ? `file://${uri}` : uri;
+  return uri.startsWith('/') ? encodedFileUri(uri) : uri;
 }
 
 function extractUri(source: VideoSource): string | undefined {
@@ -18,4 +18,8 @@ function extractUri(source: VideoSource): string | undefined {
     return source.trim();
   }
   return source?.uri?.trim();
+}
+
+function encodedFileUri(path: string): string {
+  return `file://${path.split('/').map(encodeURIComponent).join('/')}`;
 }
