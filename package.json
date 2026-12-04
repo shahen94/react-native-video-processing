@@ -32,7 +32,7 @@
     "!**/.*"
   ],
   "scripts": {
-    "example": "yarn workspace react-native-video-processing-example",
+    "example": "pnpm --filter react-native-video-processing-example",
     "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
@@ -92,10 +92,7 @@
     "react": ">=19.1.0",
     "react-native": ">=0.81.0"
   },
-  "workspaces": [
-    "example"
-  ],
-  "packageManager": "yarn@4.18.1",
+  "packageManager": "pnpm@12.26.0",
   "react-native-builder-bob": {
     "source": "src",
     "output": "lib",
