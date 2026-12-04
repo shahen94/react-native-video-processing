@@ -6,7 +6,7 @@ on:
   pull_request:
     branches:
       - master
-      - v2
+      - v3
   merge_group:
     types:
       - checks_requested
