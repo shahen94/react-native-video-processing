@@ -1,0 +1,16 @@
+export {
+  boomerang,
+  compress,
+  crop,
+  getThumbnail,
+  getThumbnails,
+  getVideoInfo,
+  merge,
+  process,
+  reverse,
+  trim,
+} from './VideoProcessing';
+export { Trimmer, type TrimmerProps } from './Trimmer/Trimmer';
+export type { TrimRange } from './Trimmer/trimmerMath';
+export { VideoProcessingError } from './errors';
+export type * from './types';
