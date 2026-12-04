@@ -5,7 +5,7 @@ import { cases, runSelfTest, type CaseResult } from './selfTest';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
 
-export default function App({ isSimulator = false }: AppProps) {
+export default function App({ isVirtualDevice = false }: AppProps) {
   const [results, setResults] = useState<CaseResult[]>([]);
   const [range, setRange] = useState<TrimRange>();
   const isDone = results.length === cases.length;
@@ -13,12 +13,12 @@ export default function App({ isSimulator = false }: AppProps) {
   const skips = results.filter((result) => result.skipped).length;
 
   useEffect(() => {
-    runSelfTest({ isSimulator }, (result) =>
+    runSelfTest({ isVirtualDevice }, (result) =>
       setResults((previous) => [...previous, result])
     ).then((all) => {
       console.log(`SELFTEST ${JSON.stringify(all)}`);
     });
-  }, [isSimulator]);
+  }, [isVirtualDevice]);
 
   return (
     <View style={styles.screen}>
@@ -87,5 +87,5 @@ const styles = StyleSheet.create({
 // ---------------------------------------------------------------------------
 
 type AppProps = {
-  isSimulator?: boolean;
+  isVirtualDevice?: boolean;
 };
