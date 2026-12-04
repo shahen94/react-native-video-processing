@@ -17,6 +17,7 @@ const silent = require('../assets/fixtures/silent.mp4');
 
 const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
+const CASE_TIMEOUT_MS = 120_000;
 
 class SkipCase extends Error {}
 
@@ -285,7 +286,9 @@ export async function runSelfTest(
     const started = Date.now();
     const result = await runCase(testCase, environment);
     results.push({ ...result, ms: Date.now() - started });
-    onResult(results[results.length - 1]!);
+    const finished = results[results.length - 1]!;
+    console.log(`SELFTEST_CASE ${JSON.stringify(finished)}`);
+    onResult(finished);
   }
   return results;
 }
@@ -296,13 +299,26 @@ async function runCase(
 ): Promise<Omit<CaseResult, 'ms'>> {
   const { name } = testCase;
   try {
-    const detail = await testCase.run(environment);
+    const detail = await withTimeout(
+      testCase.run(environment),
+      CASE_TIMEOUT_MS
+    );
     return { name, passed: true, skipped: false, detail };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     const skipped = error instanceof SkipCase;
     return { name, passed: skipped, skipped, detail };
   }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Timed out after ${ms / 1000} s`)),
+      ms
+    );
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 function skipOnSimulator(isSimulator: boolean) {
