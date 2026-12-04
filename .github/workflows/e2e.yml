@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - master
-      - v2
   pull_request:
     branches:
       - master
@@ -28,16 +27,13 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          tools: node pnpm ruby maestro
 
       - name: Use Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: 26
-
-      - name: Install Maestro
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Install pods
         run: |
@@ -75,12 +71,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-
-      - name: Install JDK
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
-          distribution: 'zulu'
-          java-version: '17'
+          tools: node pnpm java maestro
 
       - name: Enable KVM
         run: |
@@ -88,17 +80,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install Maestro
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-
       - name: Build Release APK
         env:
           GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx6g'
         run: |
           cd example/android
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64,arm64-v8a
+
+      - name: Upload the example APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: example-apk
+          path: example/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Run self-test on an emulator
         uses: reactivecircus/android-emulator-runner@v2
