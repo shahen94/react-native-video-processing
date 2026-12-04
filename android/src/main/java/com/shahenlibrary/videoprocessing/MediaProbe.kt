@@ -58,9 +58,7 @@ object MediaProbe {
   }
 
   private fun frameRate(retriever: MediaMetadataRetriever, format: MediaFormat?, durationUs: Long): Double {
-    if (format?.containsKey(MediaFormat.KEY_FRAME_RATE) == true) {
-      return format.getNumber(MediaFormat.KEY_FRAME_RATE).toDouble()
-    }
+    format?.declaredFrameRate()?.let { return it }
     val canCountFrames = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && durationUs > 0
     if (!canCountFrames) {
       return 0.0
@@ -89,6 +87,18 @@ object MediaProbe {
     } catch (_: Exception) {
       0
     }
+
+  /** Containers store the frame rate as either an int or a float, and getNumber() needs API 29. */
+  private fun MediaFormat.declaredFrameRate(): Double? {
+    if (!containsKey(MediaFormat.KEY_FRAME_RATE)) {
+      return null
+    }
+    return try {
+      getInteger(MediaFormat.KEY_FRAME_RATE).toDouble()
+    } catch (_: ClassCastException) {
+      getFloat(MediaFormat.KEY_FRAME_RATE).toDouble()
+    }
+  }
 
   private fun MediaMetadataRetriever.intMetadata(key: Int): Int =
     extractMetadata(key)?.toIntOrNull() ?: 0
