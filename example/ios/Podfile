@@ -17,6 +17,9 @@ end
 target 'VideoProcessingExample' do
   config = use_native_modules!
 
+  # Autolinking already adds the library; this also builds its unit tests (VideoProcessing.podspec test_spec).
+  pod 'VideoProcessing', :path => '../..', :testspecs => ['Tests']
+
   use_react_native!(
     :path => config[:reactNativePath],
     # An absolute path to your application root.
