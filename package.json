@@ -1,6 +1,6 @@
 {
   "name": "react-native-video-processing",
-  "version": "3.0.0-beta.0",
+  "version": "3.0.0-beta.1",
   "description": "Native video processing for React Native: trim, compress, crop, merge, thumbnails",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",

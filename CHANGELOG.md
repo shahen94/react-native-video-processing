@@ -1,5 +1,11 @@
 # react-native-video-processing
 
+## 3.0.0-beta.1
+
+### Patch Changes
+
+- [#416](https://github.com/shahen94/react-native-video-processing/pull/416) [`9851209`](https://github.com/shahen94/react-native-video-processing/commit/98512099dfe448921aaa871241445c1da7603e02) Thanks [@shahen94](https://github.com/shahen94)! - Plain file paths with characters such as `#`, `?`, `%` or spaces in them now work as sources. They were turned into `file://` URIs without encoding, so a path like `/videos/clip#1.mp4` was cut off at the `#`.
+
 ## 3.0.0-beta.0
 
 ### Major Changes
