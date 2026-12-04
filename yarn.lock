@@ -8517,8 +8517,8 @@ __metadata:
     turbo: "npm:^2.11.10"
     typescript: "npm:^6.0.3"
   peerDependencies:
-    react: "*"
-    react-native: "*"
+    react: ">=19.1.0"
+    react-native: ">=0.81.0"
   languageName: unknown
   linkType: soft
 
