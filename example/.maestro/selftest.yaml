@@ -1,0 +1,13 @@
+# Launches the example app, which runs every API against the bundled fixtures on start,
+# and waits for the summary line. Fails on any failed case or on timeout.
+appId: videoprocessing.example
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: selftest-summary
+      text: "All \\d+ passed.*"
+    timeout: 300000
+- assertNotVisible: ".*failed.*"
+- takeScreenshot: selftest
