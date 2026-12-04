@@ -32,7 +32,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     reactNativeFactory?.startReactNative(
       withModuleName: "VideoProcessingExample",
       in: window,
-      initialProperties: ["isSimulator": isSimulator],
+      initialProperties: ["isVirtualDevice": isSimulator],
       connectionOptions: connectionOptions
     )
 
