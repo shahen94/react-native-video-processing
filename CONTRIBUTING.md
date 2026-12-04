@@ -90,6 +90,25 @@ The `package.json` file contains various scripts for common tasks:
 - `pnpm example android`: run the example app on Android.
 - `pnpm example ios`: run the example app on iOS.
 
+### Changesets
+
+If your pull request changes the published package, add a changeset:
+
+```sh
+pnpm changeset
+```
+
+Choose `patch` for a fix, `minor` for a new feature or `major` for a breaking change, and write a sentence or two for the changelog. Commit the file it creates. CI, example app and docs-only changes don't need one.
+
+### Releasing
+
+Releases are automated by `.github/workflows/release.yml`:
+
+1. When pull requests with changesets reach `master`, the workflow opens or updates a "Version packages" pull request. It bumps `package.json` and writes `CHANGELOG.md` from the pending changesets.
+2. Merging that pull request starts the publish job. It waits for a maintainer to approve the `npm` environment, then publishes to npm, tags `vX.Y.Z` and creates a GitHub release with the changelog section.
+
+To publish prereleases, run `pnpm changeset pre enter beta` and commit the result. Versions then come out as `X.Y.Z-beta.N` under the `beta` npm tag. Run `pnpm changeset pre exit` to go back to normal releases.
+
 ### Sending a pull request
 
 > **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).
