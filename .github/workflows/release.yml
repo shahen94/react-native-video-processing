@@ -76,8 +76,21 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # The version job's check can be stale by the time a maintainer approves this job, and npm can
+      # take minutes to list a new version, so check again right before publishing.
+      - name: Check the version is still unpublished
+        id: unpublished
+        run: |
+          if npm view "react-native-video-processing@$VERSION" version > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$VERSION is already on npm; skipping publish, tag and release."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # npm trusted publishing (OIDC): no npm token is stored in GitHub.
       - name: Publish to npm
+        if: steps.unpublished.outputs.publish == 'true'
         run: |
           dist_tag=latest
           if [[ "$VERSION" == *-* ]]; then
@@ -87,6 +100,7 @@ jobs:
           npm publish --access public --tag "$dist_tag"
 
       - name: Tag and create the GitHub release
+        if: steps.unpublished.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
