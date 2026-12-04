@@ -1,0 +1,32 @@
+name: Setup
+description: Install the tools pinned in mise.toml and the dependencies with pnpm
+
+inputs:
+  tools:
+    description: Space-separated tools from mise.toml that the job needs
+    default: node pnpm
+
+runs:
+  using: composite
+  steps:
+    - name: Install tools with mise
+      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      with:
+        install_args: ${{ inputs.tools }}
+
+    - name: Locate the pnpm store
+      id: pnpm-store
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - name: Cache the pnpm store
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-pnpm-
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+      shell: bash

@@ -1,0 +1,114 @@
+name: E2E
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+      - v3
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    env:
+      RCT_USE_RN_DEP: 1
+      RCT_USE_PREBUILT_RNCORE: 1
+      # Maestro's XCTest driver can take minutes to start on a freshly booted CI simulator.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          tools: node pnpm ruby maestro
+
+      - name: Use Xcode 26
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: 26
+
+      - name: Install pods
+        run: |
+          cd example
+          bundle install
+          bundle exec pod install --project-directory=ios
+
+      - name: Build Release for the simulator
+        run: |
+          xcodebuild -workspace example/ios/VideoProcessingExample.xcworkspace \
+            -scheme VideoProcessingExample -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath example/ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Run self-test
+        run: |
+          UDID=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;console.log(Object.values(d).flat().find(x=>x.name.startsWith("iPhone")).udid)')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" example/ios/build/DerivedData/Build/Products/Release-iphonesimulator/VideoProcessingExample.app
+          maestro --device "$UDID" test example/.maestro/selftest.yaml --test-output-dir maestro-ios
+
+      - name: Upload Maestro output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios
+          path: maestro-ios
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          tools: node pnpm java maestro
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build Release APK
+        env:
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx6g'
+        run: |
+          cd example/android
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64,arm64-v8a
+
+      - name: Upload the example APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: example-apk
+          path: example/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Run self-test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install example/android/app/build/outputs/apk/release/app-release.apk
+            maestro test example/.maestro/selftest.yaml --test-output-dir maestro-android
+
+      - name: Upload Maestro output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android
+          path: maestro-android

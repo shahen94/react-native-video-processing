@@ -1,0 +1,105 @@
+name: Release
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    outputs:
+      publish: ${{ steps.unpublished.outputs.publish }}
+      version: ${{ steps.unpublished.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Open or update the version pull request
+        id: changesets
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version: pnpm changeset version
+          title: 'chore: version packages'
+          commit: 'chore: version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only publish once the version pull request is merged, and only versions npm doesn't have yet.
+      - name: Check whether this version is unpublished
+        id: unpublished
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "react-native-video-processing@$version" version > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+
+    # Configure required reviewers on this environment so every publish waits for approval.
+    environment: npm
+
+    permissions:
+      contents: write
+      id-token: write
+
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # npm trusted publishing (OIDC): no npm token is stored in GitHub.
+      - name: Publish to npm
+        run: |
+          dist_tag=latest
+          if [[ "$VERSION" == *-* ]]; then
+            prerelease="${VERSION#*-}"
+            dist_tag="${prerelease%%.*}"
+          fi
+          npm publish --access public --tag "$dist_tag"
+
+      - name: Tag and create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+          prerelease_flag=()
+          if [[ "$VERSION" == *-* ]]; then
+            prerelease_flag=(--prerelease)
+          fi
+
+          notes=$(node scripts/release-notes.mjs "$VERSION")
+          if [[ -n "$notes" ]]; then
+            gh release create "v$VERSION" --title "v$VERSION" --notes "$notes" "${prerelease_flag[@]}"
+          else
+            gh release create "v$VERSION" --title "v$VERSION" --generate-notes "${prerelease_flag[@]}"
+          fi

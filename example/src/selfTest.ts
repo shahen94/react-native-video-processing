@@ -1,0 +1,381 @@
+import {
+  boomerang,
+  compress,
+  crop,
+  getThumbnail,
+  getThumbnails,
+  getVideoInfo,
+  merge,
+  reverse,
+  trim,
+  type VideoInfo,
+} from 'react-native-video-processing';
+
+const landscape = require('../assets/fixtures/landscape.mp4');
+const portrait = require('../assets/fixtures/portrait.mp4');
+const silent = require('../assets/fixtures/silent.mp4');
+
+const DURATION_TOLERANCE = 0.15;
+const BITRATE_TOLERANCE = 1.3;
+const CASE_TIMEOUT_MS = 120_000;
+
+class SkipCase extends Error {}
+
+/**
+ * Runs every public API against the bundled fixtures and checks the output
+ * the way a user would see it: real files, read back through getVideoInfo.
+ */
+export const cases: Case[] = [
+  {
+    name: 'getVideoInfo: landscape',
+    run: async () => {
+      const info = await getVideoInfo(landscape);
+      expectDuration(info, 3);
+      expectSize(info, 1280, 720);
+      expect(info.hasAudio, 'has audio');
+      expect(
+        Math.abs(info.frameRate - 30) < 1,
+        `frameRate ${info.frameRate} ≈ 30`
+      );
+      expect(info.fileSize > 0, 'fileSize > 0');
+      return describe(info);
+    },
+  },
+  {
+    name: 'getVideoInfo: rotated portrait reports display size',
+    run: async () => {
+      const info = await getVideoInfo(portrait);
+      expectSize(info, 720, 1280);
+      expect(
+        info.rotation % 180 === 90,
+        `rotation ${info.rotation} is sideways`
+      );
+      return describe(info);
+    },
+  },
+  {
+    name: 'getVideoInfo: no audio track',
+    run: async () => {
+      const info = await getVideoInfo(silent);
+      expectSize(info, 640, 480);
+      expect(!info.hasAudio, 'has no audio');
+      return describe(info);
+    },
+  },
+  {
+    name: 'getThumbnails: count, bounded size',
+    run: async () => {
+      const thumbnails = await getThumbnails(
+        landscape,
+        { count: 3 },
+        { maxWidth: 320 }
+      );
+      expect(thumbnails.length === 3, `3 thumbnails, got ${thumbnails.length}`);
+      for (const t of thumbnails) {
+        expect(
+          t.width <= 320 && t.width > t.height,
+          `${t.width}x${t.height} fits 320 wide, landscape`
+        );
+        expect(t.uri.startsWith('file://'), 'file URI');
+      }
+      return thumbnails
+        .map((t) => `${t.time.toFixed(2)}s ${t.width}x${t.height}`)
+        .join(', ');
+    },
+  },
+  {
+    name: 'getThumbnail: rotated portrait is upright',
+    run: async () => {
+      const t = await getThumbnail(portrait, 1, {
+        maxHeight: 400,
+        format: 'png',
+      });
+      expect(t.height > t.width, `${t.width}x${t.height} is portrait`);
+      expect(t.uri.endsWith('.png'), 'png file');
+      return `${t.width}x${t.height}`;
+    },
+  },
+  {
+    name: 'getThumbnail: past the end returns the last frame',
+    run: async () => {
+      const t = await getThumbnail(landscape, 10);
+      return `${t.width}x${t.height}`;
+    },
+  },
+  {
+    name: 'trim 1s–2.5s keeps size and audio',
+    run: async () => {
+      const info = await getVideoInfo(
+        await trim(landscape, { startTime: 1, endTime: 2.5 })
+      );
+      expectDuration(info, 1.5);
+      expectSize(info, 1280, 720);
+      expect(info.hasAudio, 'has audio');
+      return describe(info);
+    },
+  },
+  {
+    name: 'compress to 640 wide without audio',
+    run: async () => {
+      const info = await getVideoInfo(
+        await compress(landscape, { width: 640, removeAudio: true })
+      );
+      expectSize(info, 640, 360);
+      expect(!info.hasAudio, 'audio removed');
+      expectDuration(info, 3);
+      return describe(info);
+    },
+  },
+  {
+    name: 'crop landscape',
+    run: async () => {
+      const info = await getVideoInfo(
+        await crop(landscape, { x: 100, y: 50, width: 400, height: 200 })
+      );
+      expectSize(info, 400, 200);
+      return describe(info);
+    },
+  },
+  {
+    name: 'crop rotated portrait uses display coordinates',
+    run: async () => {
+      const info = await getVideoInfo(
+        await crop(
+          portrait,
+          { x: 0, y: 0, width: 720, height: 640 },
+          { endTime: 1 }
+        )
+      );
+      expectSize(info, 720, 640);
+      expectDuration(info, 1);
+      return describe(info);
+    },
+  },
+  {
+    name: 'merge clips of different sizes, one silent',
+    run: async () => {
+      const info = await getVideoInfo(await merge([landscape, silent]));
+      expectDuration(info, 5);
+      expectSize(info, 1280, 720);
+      expect(info.hasAudio, 'keeps audio');
+      return describe(info);
+    },
+  },
+  {
+    name: 'reverse',
+    run: async () => {
+      const info = await getVideoInfo(await reverse(landscape));
+      expectDuration(info, 3);
+      expectSize(info, 1280, 720);
+      expect(!info.hasAudio, 'reversed output is silent');
+      return describe(info);
+    },
+  },
+  {
+    name: 'boomerang 0–1s',
+    run: async () => {
+      const info = await getVideoInfo(
+        await boomerang(landscape, { endTime: 1 })
+      );
+      expectDuration(info, 2);
+      return describe(info);
+    },
+  },
+  {
+    name: 'compress to 640 wide shrinks the file',
+    run: async ({ isVirtualDevice }) => {
+      skipOnVirtualDevice(isVirtualDevice);
+      const source = await getVideoInfo(landscape);
+      const output = await getVideoInfo(
+        await compress(landscape, { width: 640, removeAudio: true })
+      );
+      const ratio = output.bitrate / source.bitrate;
+      expect(
+        ratio <= 0.5,
+        `bitrate ${kbps(output.bitrate)} at most half of ${kbps(source.bitrate)}`
+      );
+      return `${kbps(source.bitrate)} → ${kbps(output.bitrate)}`;
+    },
+  },
+  {
+    name: 'an explicit bitrate is respected',
+    run: async ({ isVirtualDevice }) => {
+      skipOnVirtualDevice(isVirtualDevice);
+      const target = 400_000;
+      const output = await getVideoInfo(
+        await compress(landscape, { bitrate: target, removeAudio: true })
+      );
+      expect(
+        output.bitrate <= target * BITRATE_TOLERANCE,
+        `bitrate ${kbps(output.bitrate)} within ${BITRATE_TOLERANCE}× of ${kbps(target)}`
+      );
+      return `target ${kbps(target)}, got ${kbps(output.bitrate)}`;
+    },
+  },
+  {
+    name: 'progress is reported up to 1',
+    run: async () => {
+      const values: number[] = [];
+      await compress(landscape, {
+        width: 320,
+        onProgress: (p) => values.push(p),
+      });
+      expect(values.length > 0, 'got progress events');
+      expect(
+        values.every((v) => v >= 0 && v <= 1),
+        'values within 0–1'
+      );
+      expect(
+        values[values.length - 1]! > 0.95,
+        `last value ${values[values.length - 1]} ≈ 1`
+      );
+      return `${values.length} events`;
+    },
+  },
+  {
+    name: 'abort rejects with E_CANCELLED',
+    run: async () => {
+      const controller = new AbortController();
+      const job = merge([landscape, landscape, landscape], {
+        signal: controller.signal,
+      });
+      controller.abort();
+      const code = await job.then(
+        () => 'resolved',
+        (error) => error.code
+      );
+      expect(code === 'E_CANCELLED', `got ${code}`);
+      return code;
+    },
+  },
+  {
+    name: 'crop outside the frame rejects with E_INVALID_OPTIONS',
+    run: async () => {
+      const code = await crop(landscape, {
+        x: 1000,
+        y: 0,
+        width: 400,
+        height: 100,
+      }).then(
+        () => 'resolved',
+        (error) => error.code
+      );
+      expect(code === 'E_INVALID_OPTIONS', `got ${code}`);
+      return code;
+    },
+  },
+  {
+    name: 'start past the end rejects with E_INVALID_OPTIONS',
+    run: async () => {
+      const code = await trim(landscape, { startTime: 30 }).then(
+        () => 'resolved',
+        (error) => error.code
+      );
+      expect(code === 'E_INVALID_OPTIONS', `got ${code}`);
+      return code;
+    },
+  },
+];
+
+export async function runSelfTest(
+  environment: TestEnvironment,
+  onResult: (result: CaseResult) => void
+): Promise<CaseResult[]> {
+  const results: CaseResult[] = [];
+  for (const testCase of cases) {
+    const started = Date.now();
+    const result = await runCase(testCase, environment);
+    results.push({ ...result, ms: Date.now() - started });
+    const finished = results[results.length - 1]!;
+    console.log(`SELFTEST_CASE ${JSON.stringify(finished)}`);
+    onResult(finished);
+  }
+  return results;
+}
+
+async function runCase(
+  testCase: Case,
+  environment: TestEnvironment
+): Promise<Omit<CaseResult, 'ms'>> {
+  const { name } = testCase;
+  try {
+    const detail = await withTimeout(
+      testCase.run(environment),
+      CASE_TIMEOUT_MS
+    );
+    return { name, passed: true, skipped: false, detail };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const skipped = error instanceof SkipCase;
+    return { name, passed: skipped, skipped, detail };
+  }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Timed out after ${ms / 1000} s`)),
+      ms
+    );
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+function skipOnVirtualDevice(isVirtualDevice: boolean) {
+  if (isVirtualDevice) {
+    throw new SkipCase(
+      'Skipped: emulator and simulator encoders do not hold bitrate targets'
+    );
+  }
+}
+
+function kbps(bitsPerSecond: number): string {
+  return `${Math.round(bitsPerSecond / 1000)} kbps`;
+}
+
+function expect(condition: boolean, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(`Expected ${message}`);
+  }
+}
+
+function expectDuration(info: VideoInfo, seconds: number) {
+  const isClose = Math.abs(info.duration - seconds) <= DURATION_TOLERANCE;
+  expect(isClose, `duration ${info.duration.toFixed(3)}s ≈ ${seconds}s`);
+}
+
+function expectSize(info: VideoInfo, width: number, height: number) {
+  const isExact = info.width === width && info.height === height;
+  expect(isExact, `size ${info.width}x${info.height} = ${width}x${height}`);
+}
+
+function describe(info: VideoInfo): string {
+  const audio = info.hasAudio ? 'audio' : 'no audio';
+  return `${info.duration.toFixed(2)}s ${info.width}x${info.height} ${audio} ${info.videoCodec}`;
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type CaseResult = {
+  name: string;
+  passed: boolean;
+  skipped: boolean;
+  detail: string;
+  ms: number;
+};
+
+export type TestEnvironment = {
+  /**
+   * The iOS Simulator and Android emulator use software encoders that don't
+   * hold bitrate targets the way device hardware does, so size checks only
+   * run on real devices.
+   */
+  isVirtualDevice: boolean;
+};
+
+type Case = {
+  name: string;
+  run: (environment: TestEnvironment) => Promise<string>;
+};

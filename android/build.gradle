@@ -1,44 +1,54 @@
-apply plugin: 'com.android.library'
+ext.VideoProcessing = [
+  minSdkVersion: 24,
+  compileSdkVersion: 36,
+  media3Version: "1.11.1",
+  coroutinesVersion: "1.10.2"
+]
 
-def safeExtGet(prop, fallback) {
-    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+ext.getExtOrDefault = { prop ->
+  if (rootProject.ext.has(prop)) {
+    return rootProject.ext.get(prop)
+  }
+
+  return VideoProcessing[prop]
 }
+
+
+apply plugin: "com.android.library"
+
+if (project.extensions.findByName("kotlin") == null) {
+  apply plugin: "kotlin-android"
+}
+
+
+apply plugin: "com.facebook.react"
 
 android {
-  compileSdkVersion safeExtGet('compileSdkVersion', 29)
-  buildToolsVersion safeExtGet('buildToolsVersion', "29.0.3")
+  namespace "com.shahenlibrary.videoprocessing"
+
+  compileSdkVersion getExtOrDefault("compileSdkVersion")
 
   defaultConfig {
-    minSdkVersion safeExtGet('minSdkVersion', 16)
-    targetSdkVersion safeExtGet('targetSdkVersion', 29)
-    versionCode 1
-    versionName "1.0"
-    ndk {
-      abiFilters "armeabi-v7a", "x86", "arm64-v8a", "x86_64"
+    minSdkVersion getExtOrDefault("minSdkVersion")
+  }
+
+  testOptions {
+    unitTests.all {
+      systemProperty "planCasesPath", file("../test/plan-cases.json").absolutePath
     }
   }
-  lintOptions {
-    warning 'InvalidPackage'
-  }
 }
-
-configurations.all {
-  resolutionStrategy.cacheChangingModulesFor 0, 'seconds'
-}
-
 
 dependencies {
-  implementation 'com.facebook.react:react-native:+'
-  implementation 'com.github.Kobidl:Android-ScalableVideoView:v1.0.4-rc1'
-  implementation 'com.googlecode.mp4parser:isoparser:1.1.20'
-  implementation 'com.github.wseemann:FFmpegMediaMetadataRetriever:1.0.14'
-  // implementation "com.google.android.gms:play-services-gcm:12.+"
-}
+  implementation "com.facebook.react:react-android"
 
-allprojects {
-  repositories {
-    mavenLocal()
-    mavenCentral()
-    maven { url 'https://jitpack.io' }
-  }
+  def media3Version = getExtOrDefault("media3Version")
+  implementation "androidx.media3:media3-transformer:$media3Version"
+  implementation "androidx.media3:media3-effect:$media3Version"
+  implementation "androidx.media3:media3-common:$media3Version"
+
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:${getExtOrDefault("coroutinesVersion")}"
+
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.code.gson:gson:2.15.0"
 }

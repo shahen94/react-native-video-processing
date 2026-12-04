@@ -1,0 +1,8 @@
+[tools]
+node = "24.22.1"
+pnpm = "12.26.0"
+# JDK for the Android build and for Maestro.
+java = "zulu-17.70.201.0"
+# CocoaPods runs through the example app's Gemfile.
+ruby = "3.3.14"
+maestro = "cli-2.13.0"
