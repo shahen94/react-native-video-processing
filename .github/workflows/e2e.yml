@@ -21,6 +21,8 @@ jobs:
     env:
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
+      # Maestro's XCTest driver can take minutes to start on a freshly booted CI simulator.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
