@@ -183,8 +183,8 @@ export const cases: Case[] = [
   },
   {
     name: 'compress to 640 wide shrinks the file',
-    run: async ({ isSimulator }) => {
-      skipOnSimulator(isSimulator);
+    run: async ({ isVirtualDevice }) => {
+      skipOnVirtualDevice(isVirtualDevice);
       const source = await getVideoInfo(landscape);
       const output = await getVideoInfo(
         await compress(landscape, { width: 640, removeAudio: true })
@@ -199,8 +199,8 @@ export const cases: Case[] = [
   },
   {
     name: 'an explicit bitrate is respected',
-    run: async ({ isSimulator }) => {
-      skipOnSimulator(isSimulator);
+    run: async ({ isVirtualDevice }) => {
+      skipOnVirtualDevice(isVirtualDevice);
       const target = 400_000;
       const output = await getVideoInfo(
         await compress(landscape, { bitrate: target, removeAudio: true })
@@ -321,10 +321,10 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-function skipOnSimulator(isSimulator: boolean) {
-  if (isSimulator) {
+function skipOnVirtualDevice(isVirtualDevice: boolean) {
+  if (isVirtualDevice) {
     throw new SkipCase(
-      'Skipped: the iOS Simulator encoder ignores bitrate targets'
+      'Skipped: emulator and simulator encoders do not hold bitrate targets'
     );
   }
 }
@@ -367,8 +367,12 @@ export type CaseResult = {
 };
 
 export type TestEnvironment = {
-  /** The iOS Simulator's H.264 encoder ignores bitrate targets, so size checks can't run there. */
-  isSimulator: boolean;
+  /**
+   * The iOS Simulator and Android emulator use software encoders that don't
+   * hold bitrate targets the way device hardware does, so size checks only
+   * run on real devices.
+   */
+  isVirtualDevice: boolean;
 };
 
 type Case = {
