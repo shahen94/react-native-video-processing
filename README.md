@@ -9,7 +9,7 @@ Trim, crop, compress, merge, reverse and thumbnail videos on iOS and Android, us
 - A cross-platform `<Trimmer />` component
 - TypeScript, Turbo Module (New Architecture)
 
-> **Upgrading from 1.x?** v2 is a rewrite with a new API. See [MIGRATION.md](MIGRATION.md).
+> **Upgrading from 1.x?** v3 is a rewrite with a new API. See [MIGRATION.md](MIGRATION.md).
 
 ### Requirements
 
@@ -21,8 +21,10 @@ Trim, crop, compress, merge, reverse and thumbnail videos on iOS and Android, us
 
 ### Installation
 
+v3 is in beta, so install it from the `beta` tag (the default `latest` tag is still 1.x):
+
 ```sh
-npm install react-native-video-processing   # or yarn / pnpm / bun
+npm install react-native-video-processing@beta   # or yarn / pnpm / bun
 cd ios && pod install
 ```
 
