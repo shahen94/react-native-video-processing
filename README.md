@@ -22,7 +22,7 @@ Trim, crop, compress, merge, reverse and thumbnail videos on iOS and Android, us
 ### Installation
 
 ```sh
-yarn add react-native-video-processing
+npm install react-native-video-processing   # or yarn / pnpm / bun
 cd ios && pod install
 ```
 
@@ -132,10 +132,11 @@ For playback, use [`react-native-video`](https://github.com/TheWidlarzGroup/reac
 ### Development
 
 ```sh
-yarn            # install
-yarn test       # Jest unit tests
-yarn typecheck && yarn lint
-yarn example ios       # or: yarn example android
+mise install    # Node, pnpm, JDK, Ruby and Maestro, as pinned in mise.toml
+pnpm install
+pnpm test       # Jest unit tests
+pnpm typecheck && pnpm lint
+pnpm example ios       # or: pnpm example android
 ```
 
 The example app runs a self-test of every API against the clips in `example/assets/fixtures` on launch and shows pass/fail for each. CI runs it on an iOS simulator and an Android emulator through Maestro (`example/.maestro/selftest.yaml`). Regenerate the clips with `scripts/make-fixtures.sh`.
