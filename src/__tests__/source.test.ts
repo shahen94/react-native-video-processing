@@ -16,6 +16,21 @@ describe('resolveSource', () => {
     expect(resolveSource('/var/mobile/a.mp4')).toBe('file:///var/mobile/a.mp4');
   });
 
+  it('encodes characters in paths that have a meaning in URIs', () => {
+    expect(resolveSource('/videos/clip #1.mp4')).toBe(
+      'file:///videos/clip%20%231.mp4'
+    );
+    expect(resolveSource('/videos/100% done?.mp4')).toBe(
+      'file:///videos/100%25%20done%3F.mp4'
+    );
+  });
+
+  it('leaves URIs that are already encoded alone', () => {
+    expect(resolveSource('file:///videos/clip%20%231.mp4')).toBe(
+      'file:///videos/clip%20%231.mp4'
+    );
+  });
+
   it('reads the uri of a source object', () => {
     expect(resolveSource({ uri: ' file:///a.mp4 ' })).toBe('file:///a.mp4');
   });
