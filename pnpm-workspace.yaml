@@ -1,0 +1,10 @@
+packages:
+  - example
+
+# React Native's CocoaPods and Gradle tooling resolve packages by walking node_modules,
+# which pnpm's default symlinked layout breaks.
+nodeLinker: hoisted
+
+# Ships prebuilt binaries; its build script only compiles a fallback.
+allowBuilds:
+  '@parcel/watcher': false
