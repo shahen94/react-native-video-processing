@@ -6,7 +6,7 @@ on:
   pull_request:
     branches:
       - master
-      - v2
+      - v3
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
