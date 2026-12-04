@@ -31,6 +31,12 @@ android {
   defaultConfig {
     minSdkVersion getExtOrDefault("minSdkVersion")
   }
+
+  testOptions {
+    unitTests.all {
+      systemProperty "planCasesPath", file("../test/plan-cases.json").absolutePath
+    }
+  }
 }
 
 dependencies {
@@ -42,4 +48,7 @@ dependencies {
   implementation "androidx.media3:media3-common:$media3Version"
 
   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:${getExtOrDefault("coroutinesVersion")}"
+
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "com.google.code.gson:gson:2.15.0"
 }
