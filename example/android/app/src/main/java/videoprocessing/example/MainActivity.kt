@@ -1,5 +1,7 @@
 package videoprocessing.example
 
+import android.os.Build
+import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
@@ -18,5 +20,14 @@ class MainActivity : ReactActivity() {
    * which allows you to enable New Architecture with a single boolean flags [fabricEnabled]
    */
   override fun createReactActivityDelegate(): ReactActivityDelegate =
-      DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        override fun getLaunchOptions(): Bundle =
+            Bundle().apply { putBoolean("isVirtualDevice", isEmulator()) }
+      }
+
+  private fun isEmulator(): Boolean {
+    val hasEmulatorHardware = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+    val hasEmulatorBuild = Build.FINGERPRINT.startsWith("generic") || Build.PRODUCT.contains("sdk")
+    return hasEmulatorHardware || hasEmulatorBuild
+  }
 }
