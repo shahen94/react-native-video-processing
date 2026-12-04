@@ -34,16 +34,17 @@ jobs:
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: pnpm changeset version
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
+          version-script: pnpm changeset version
+          pr-title: 'chore: version packages'
+          commit-message: 'chore: version packages'
         env:
+          # Read by @changesets/changelog-github to link entries to their pull requests.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Only publish once the version pull request is merged, and only versions npm doesn't have yet.
       - name: Check whether this version is unpublished
         id: unpublished
-        if: steps.changesets.outputs.hasChangesets == 'false'
+        if: steps.changesets.outputs.has-changesets == 'false'
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
