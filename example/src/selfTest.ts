@@ -2,22 +2,35 @@ import {
   boomerang,
   compress,
   crop,
+  filterMatrix,
   getThumbnail,
   getThumbnails,
   getVideoInfo,
   merge,
+  presets,
   reverse,
   trim,
+  type Filter,
   type VideoInfo,
+  type VideoSource,
 } from 'react-native-video-processing';
+import { averageColour, readPng, type Rgb } from './pixels';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
 const portrait = require('../assets/fixtures/portrait.mp4');
 const silent = require('../assets/fixtures/silent.mp4');
+const patches = require('../assets/fixtures/patches.mp4');
 
 const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
 const CASE_TIMEOUT_MS = 120_000;
+const COLOUR_TOLERANCE = 8;
+const PATCH_CENTRES = {
+  red: [80, 60],
+  green: [240, 60],
+  blue: [80, 180],
+  grey: [240, 180],
+} as const;
 
 class SkipCase extends Error {}
 
@@ -275,6 +288,24 @@ export const cases: Case[] = [
       return code;
     },
   },
+  filterCase('no filters keep the source colours', []),
+  filterCase('brightness', [{ type: 'brightness', amount: 0.3 }]),
+  filterCase('contrast', [{ type: 'contrast', amount: 0.4 }]),
+  filterCase('saturation', [{ type: 'saturation', amount: -0.6 }]),
+  filterCase('hue', [{ type: 'hue', degrees: 90 }]),
+  filterCase('grayscale', [{ type: 'grayscale' }]),
+  filterCase('sepia', [{ type: 'sepia' }]),
+  filterCase('invert', [{ type: 'invert' }]),
+  filterCase('vintage preset', presets.vintage),
+  {
+    name: 'filters: thumbnails preview the same colours',
+    run: async () => {
+      const filters: Filter[] = [{ type: 'invert' }];
+      const source = await patchColours(patches);
+      const preview = await patchColours(patches, filters);
+      return checkColours(preview, expectedColours(source, filters));
+    },
+  },
 ];
 
 export async function runSelfTest(
@@ -333,6 +364,68 @@ function kbps(bitsPerSecond: number): string {
   return `${Math.round(bitsPerSecond / 1000)} kbps`;
 }
 
+/** Exports the patches clip with `filters` and checks every patch against the same matrix in JS. */
+function filterCase(name: string, filters: Filter[]): Case {
+  return {
+    name: `filters: ${name}`,
+    run: async () => {
+      const source = await patchColours(patches);
+      const output = await patchColours(
+        await compress(patches, { filters, removeAudio: true })
+      );
+      return checkColours(output, expectedColours(source, filters));
+    },
+  };
+}
+
+async function patchColours(
+  source: VideoSource,
+  filters?: Filter[]
+): Promise<PatchColours> {
+  const thumbnail = await getThumbnail(source, 1, { format: 'png', filters });
+  const png = await readPng(thumbnail.uri);
+  const entries = Object.entries(PATCH_CENTRES).map(([patch, [x, y]]) => [
+    patch,
+    averageColour(png, x, y),
+  ]);
+  return Object.fromEntries(entries) as PatchColours;
+}
+
+function expectedColours(
+  source: PatchColours,
+  filters: Filter[]
+): PatchColours {
+  const matrix = filterMatrix(filters);
+  const transform = ([r, g, b]: Rgb): Rgb =>
+    [0, 1, 2].map((row) => {
+      const value =
+        matrix[row * 5]! * r +
+        matrix[row * 5 + 1]! * g +
+        matrix[row * 5 + 2]! * b +
+        matrix[row * 5 + 4]! * 255;
+      return Math.min(255, Math.max(0, value));
+    }) as Rgb;
+  const entries = Object.entries(source).map(([patch, colour]) => [
+    patch,
+    transform(colour),
+  ]);
+  return Object.fromEntries(entries) as PatchColours;
+}
+
+function checkColours(actual: PatchColours, expected: PatchColours): string {
+  const report: string[] = [];
+  for (const patch of Object.keys(PATCH_CENTRES) as PatchName[]) {
+    const got = actual[patch].map(Math.round);
+    const want = expected[patch].map(Math.round);
+    const isClose = got.every(
+      (value, channel) => Math.abs(value - want[channel]!) <= COLOUR_TOLERANCE
+    );
+    expect(isClose, `${patch} ${got.join(',')} ≈ ${want.join(',')}`);
+    report.push(`${patch} ${got.join(',')}`);
+  }
+  return report.join('  ');
+}
+
 function expect(condition: boolean, message: string): asserts condition {
   if (!condition) {
     throw new Error(`Expected ${message}`);
@@ -379,3 +472,7 @@ type Case = {
   name: string;
   run: (environment: TestEnvironment) => Promise<string>;
 };
+
+type PatchName = keyof typeof PATCH_CENTRES;
+
+type PatchColours = Record<PatchName, Rgb>;

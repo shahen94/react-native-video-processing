@@ -2,6 +2,9 @@ package com.shahenlibrary.videoprocessing
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
@@ -14,6 +17,7 @@ data class ThumbnailOptions(
   val maxHeight: Int?,
   val format: Bitmap.CompressFormat,
   val quality: Double,
+  val colorMatrix: FloatArray?,
 ) {
   val extension: String
     get() = if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"
@@ -34,9 +38,10 @@ object ThumbnailGenerator {
         if (scaled !== frame) {
           frame.recycle()
         }
+        val image = options.colorMatrix?.let { filtered(scaled, ColorMatrixEffect(it)).also { scaled.recycle() } } ?: scaled
         val file = File(directory, "${UUID.randomUUID()}.${options.extension}")
-        file.outputStream().use { scaled.compress(options.format, (options.quality * 100).roundToInt(), it) }
-        Thumbnail("file://${file.absolutePath}", time, scaled.width, scaled.height).also { scaled.recycle() }
+        file.outputStream().use { image.compress(options.format, (options.quality * 100).roundToInt(), it) }
+        Thumbnail("file://${file.absolutePath}", time, image.width, image.height).also { image.recycle() }
       }
     } catch (error: VideoProcessingError) {
       throw error
@@ -45,6 +50,14 @@ object ThumbnailGenerator {
     } finally {
       retriever.release()
     }
+  }
+
+  /** Bitmaps hold gamma-encoded values, like the frames the export's shader sees. */
+  private fun filtered(source: Bitmap, effect: ColorMatrixEffect): Bitmap {
+    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(effect.toAndroidColorMatrix()) }
+    Canvas(output).drawBitmap(source, 0f, 0f, paint)
+    return output
   }
 
   private fun scaleToFit(bitmap: Bitmap, maxWidth: Int?, maxHeight: Int?): Bitmap {

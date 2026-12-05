@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Trimmer, type TrimRange } from 'react-native-video-processing';
+import { FilterGallery } from './FilterGallery';
 import { cases, runSelfTest, type CaseResult } from './selfTest';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
@@ -24,18 +25,25 @@ export default function App({ isVirtualDevice = false }: AppProps) {
     <View style={styles.screen}>
       <View style={styles.section}>
         <Text style={styles.heading}>Trimmer</Text>
-        <Trimmer
-          testID="trimmer"
-          source={landscape}
-          minDuration={0.5}
-          onChange={setRange}
-          currentTime={range?.startTime}
-        />
-        <Text style={styles.caption}>
-          {range
-            ? `${range.startTime.toFixed(2)}s – ${range.endTime.toFixed(2)}s`
-            : 'Drag a handle'}
-        </Text>
+        <View style={styles.padded}>
+          <Trimmer
+            testID="trimmer"
+            source={landscape}
+            minDuration={0.5}
+            onChange={setRange}
+            currentTime={range?.startTime}
+          />
+          <Text style={styles.caption}>
+            {range
+              ? `${range.startTime.toFixed(2)}s – ${range.endTime.toFixed(2)}s`
+              : 'Drag a handle'}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>Filters</Text>
+        <FilterGallery source={landscape} time={1.5} />
       </View>
 
       <Text testID="selftest-summary" style={styles.heading}>
@@ -68,7 +76,8 @@ function resultIcon(result: CaseResult): string {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#111', paddingTop: 64 },
-  section: { padding: 16, gap: 8 },
+  section: { paddingVertical: 12, gap: 8 },
+  padded: { paddingHorizontal: 16, gap: 8 },
   heading: {
     color: '#fff',
     fontSize: 17,

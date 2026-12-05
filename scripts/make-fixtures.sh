@@ -22,4 +22,15 @@ ffmpeg -y -loglevel error \
   -f lavfi -i "testsrc=size=640x480:rate=24:duration=2" \
   -c:v libx264 -preset veryfast -crf 32 -pix_fmt yuv420p -g 24 -an -movflags +faststart silent.mp4
 
+# 2 s, 320x240, four solid quadrants (red, green, blue, mid grey) for the filter pixel checks.
+# Tagged BT.709 so every decoder converts its colours the same way.
+ffmpeg -y -loglevel error \
+  -f lavfi -i "color=c=0xDC2828:s=160x120:r=24:d=2" \
+  -f lavfi -i "color=c=0x28B43C:s=160x120:r=24:d=2" \
+  -f lavfi -i "color=c=0x283CC8:s=160x120:r=24:d=2" \
+  -f lavfi -i "color=c=0x808080:s=160x120:r=24:d=2" \
+  -filter_complex "[0][1][2][3]xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0,format=yuv420p" \
+  -c:v libx264 -preset veryfast -crf 12 -g 24 -an \
+  -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart patches.mp4
+
 ls -lh "$out"

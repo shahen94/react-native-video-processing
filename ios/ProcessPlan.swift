@@ -31,12 +31,14 @@ struct OutputRequest {
   let height: Int?
   let bitrate: Int?
   let removeAudio: Bool
+  let colorMatrix: ColorMatrix?
 
   init(_ dictionary: NSDictionary) {
     width = (dictionary["width"] as? NSNumber)?.intValue
     height = (dictionary["height"] as? NSNumber)?.intValue
     bitrate = (dictionary["bitrate"] as? NSNumber)?.intValue
     removeAudio = (dictionary["removeAudio"] as? NSNumber)?.boolValue ?? false
+    colorMatrix = ColorMatrix(dictionary["colorMatrix"])
   }
 }
 
@@ -57,6 +59,7 @@ struct ProcessPlan {
   let bitrate: Int
   let frameRate: Float
   let hasAudio: Bool
+  let colorMatrix: ColorMatrix?
 
   var totalDuration: CMTime {
     segments.reduce(.zero) { $0 + $1.timeRange.duration }
@@ -90,7 +93,8 @@ enum ProcessPlanner {
         outputHeight: height
       ),
       frameRate: first.metadata.frameRate > 0 ? first.metadata.frameRate : 30,
-      hasAudio: hasForwardAudio && !output.removeAudio
+      hasAudio: hasForwardAudio && !output.removeAudio,
+      colorMatrix: output.colorMatrix
     )
   }
 
