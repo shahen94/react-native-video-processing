@@ -1,16 +1,17 @@
 import AVFoundation
 import CoreImage
 
-/// Per-frame work for the export: orient, crop, fit into the output size. Filters belong between
-/// cropping and fitting, so they see the frame as the user framed it.
+/// Per-frame work for the export: orient, crop, filter, fit into the output size. Filters run
+/// between cropping and fitting, so they see the frame as the user framed it.
 final class FrameRenderer {
-  private let context = CIContext(options: [.cacheIntermediates: false])
+  private let context = CIContext.unmanaged()
   private let outputSize: CGSize
-  private let outputColorSpace = CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB()
+  private let colorMatrix: ColorMatrix?
   private let background: CIImage
 
-  init(width: Int, height: Int) {
+  init(width: Int, height: Int, colorMatrix: ColorMatrix?) {
     outputSize = CGSize(width: width, height: height)
+    self.colorMatrix = colorMatrix
     background = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: outputSize))
   }
 
@@ -31,12 +32,16 @@ final class FrameRenderer {
       image = image.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
     }
 
+    if let colorMatrix {
+      image = colorMatrix.apply(to: image)
+    }
+
     image = fit(image)
     context.render(
       image.composited(over: background),
       to: destination,
       bounds: CGRect(origin: .zero, size: outputSize),
-      colorSpace: outputColorSpace
+      colorSpace: nil
     )
   }
 
