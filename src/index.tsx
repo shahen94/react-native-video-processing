@@ -11,6 +11,7 @@ export {
   trim,
 } from './VideoProcessing';
 export { filterMatrix, presets } from './filters';
+export { ClipBuilder, ProcessingBuilder } from './ProcessingBuilder';
 export { Trimmer, type TrimmerProps } from './Trimmer/Trimmer';
 export type { TrimRange } from './Trimmer/trimmerMath';
 export { VideoProcessingError } from './errors';
