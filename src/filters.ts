@@ -1,0 +1,195 @@
+import { invalidOptions } from './errors';
+import type { Filter } from './types';
+
+/** Ready-made looks. They are plain filter lists, so they can be extended or combined. */
+export const presets = {
+  vintage: [
+    { type: 'sepia', amount: 0.35 },
+    { type: 'contrast', amount: -0.1 },
+    { type: 'saturation', amount: -0.2 },
+    { type: 'brightness', amount: 0.05 },
+  ],
+  noir: [{ type: 'grayscale' }, { type: 'contrast', amount: 0.35 }],
+  fade: [
+    { type: 'contrast', amount: -0.25 },
+    { type: 'brightness', amount: 0.05 },
+    { type: 'saturation', amount: -0.15 },
+  ],
+  vivid: [
+    { type: 'saturation', amount: 0.35 },
+    { type: 'contrast', amount: 0.15 },
+  ],
+  warm: [
+    { type: 'sepia', amount: 0.2 },
+    { type: 'saturation', amount: 0.15 },
+    { type: 'brightness', amount: 0.03 },
+  ],
+} satisfies Record<string, Filter[]>;
+
+const IDENTITY: Affine = [
+  [1, 0, 0, 0],
+  [0, 1, 0, 0],
+  [0, 0, 1, 0],
+];
+
+/**
+ * Combines filters, in order, into one colour matrix: 4 rows (R, G, B, A) of
+ * 5 numbers, row-major, where the fifth number is an offset in 0–1 units.
+ * Values are gamma-encoded RGB, as stored in the video, like CSS filters.
+ */
+export function filterMatrix(filters: Filter[]): number[] {
+  const affine = filters
+    .map((filter, index) => filterAffine(filter, `filters[${index}]`))
+    .reduce(compose, IDENTITY);
+  return [
+    ...affine[0].slice(0, 3),
+    0,
+    affine[0][3],
+    ...affine[1].slice(0, 3),
+    0,
+    affine[1][3],
+    ...affine[2].slice(0, 3),
+    0,
+    affine[2][3],
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+}
+
+function filterAffine(filter: Filter, label: string): Affine {
+  switch (filter.type) {
+    case 'brightness':
+      return scale(1 + adjustment(filter.amount, label));
+    case 'contrast':
+      return contrast(1 + adjustment(filter.amount, label));
+    case 'saturation':
+      return saturate(1 + adjustment(filter.amount, label));
+    case 'hue':
+      return hueRotate(finite(filter.degrees, `${label}.degrees`));
+    case 'grayscale':
+      return saturate(1 - strength(filter.amount, label));
+    case 'sepia':
+      return sepia(strength(filter.amount, label));
+    case 'invert':
+      return invert(strength(filter.amount, label));
+    default:
+      throw invalidOptions(
+        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia or invert`
+      );
+  }
+}
+
+/** Applies `first`, then `second`. */
+function compose(first: Affine, second: Affine): Affine {
+  return second.map((row) => {
+    const column = (j: number) =>
+      row[0]! * first[0]![j]! +
+      row[1]! * first[1]![j]! +
+      row[2]! * first[2]![j]!;
+    return [column(0), column(1), column(2), column(3) + row[3]!];
+  }) as Affine;
+}
+
+function scale(factor: number): Affine {
+  return [
+    [factor, 0, 0, 0],
+    [0, factor, 0, 0],
+    [0, 0, factor, 0],
+  ];
+}
+
+function contrast(factor: number): Affine {
+  const offset = 0.5 * (1 - factor);
+  return [
+    [factor, 0, 0, offset],
+    [0, factor, 0, offset],
+    [0, 0, factor, offset],
+  ];
+}
+
+function saturate(s: number): Affine {
+  return [
+    [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0],
+    [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0],
+    [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0],
+  ];
+}
+
+function hueRotate(degrees: number): Affine {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return [
+    [
+      0.213 + cos * 0.787 - sin * 0.213,
+      0.715 - cos * 0.715 - sin * 0.715,
+      0.072 - cos * 0.072 + sin * 0.928,
+      0,
+    ],
+    [
+      0.213 - cos * 0.213 + sin * 0.143,
+      0.715 + cos * 0.285 + sin * 0.14,
+      0.072 - cos * 0.072 - sin * 0.283,
+      0,
+    ],
+    [
+      0.213 - cos * 0.213 - sin * 0.787,
+      0.715 - cos * 0.715 + sin * 0.715,
+      0.072 + cos * 0.928 + sin * 0.072,
+      0,
+    ],
+  ];
+}
+
+function sepia(amount: number): Affine {
+  const rest = 1 - amount;
+  return [
+    [0.393 + 0.607 * rest, 0.769 - 0.769 * rest, 0.189 - 0.189 * rest, 0],
+    [0.349 - 0.349 * rest, 0.686 + 0.314 * rest, 0.168 - 0.168 * rest, 0],
+    [0.272 - 0.272 * rest, 0.534 - 0.534 * rest, 0.131 + 0.869 * rest, 0],
+  ];
+}
+
+function invert(amount: number): Affine {
+  const factor = 1 - 2 * amount;
+  return [
+    [factor, 0, 0, amount],
+    [0, factor, 0, amount],
+    [0, 0, factor, amount],
+  ];
+}
+
+function adjustment(amount: number, label: string): number {
+  const value = finite(amount, `${label}.amount`);
+  if (value < -1 || value > 1) {
+    throw invalidOptions(`${label}.amount must be between -1 and 1`);
+  }
+  return value;
+}
+
+function strength(amount: number | undefined, label: string): number {
+  const value = finite(amount ?? 1, `${label}.amount`);
+  if (value < 0 || value > 1) {
+    throw invalidOptions(`${label}.amount must be between 0 and 1`);
+  }
+  return value;
+}
+
+function finite(value: number, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw invalidOptions(`${name} must be a finite number`);
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** Three rows (R, G, B) of [r, g, b, offset]. */
+type Affine = [AffineRow, AffineRow, AffineRow];
+
+type AffineRow = [number, number, number, number];
