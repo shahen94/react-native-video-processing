@@ -17,6 +17,7 @@ data class OutputRequest(
   val height: Int?,
   val bitrate: Int?,
   val removeAudio: Boolean,
+  val colorMatrix: FloatArray?,
 )
 
 /** A segment once its source has been probed and its options checked against it. */
@@ -36,6 +37,7 @@ data class ProcessPlan(
   val height: Int,
   val bitrate: Int,
   val hasAudio: Boolean,
+  val colorMatrix: FloatArray?,
 )
 
 object ProcessPlanner {
@@ -64,6 +66,7 @@ object ProcessPlanner {
       height = map.optionalDouble("height")?.roundToInt(),
       bitrate = map.optionalDouble("bitrate")?.roundToInt(),
       removeAudio = map.hasKey("removeAudio") && map.getBoolean("removeAudio"),
+      colorMatrix = map.colorMatrix(),
     )
 
   fun plan(segments: List<Pair<SegmentRequest, VideoMetadata>>, output: OutputRequest): ProcessPlan {
@@ -85,6 +88,7 @@ object ProcessPlanner {
         outputHeight = height,
       ),
       hasAudio = hasForwardAudio && !output.removeAudio,
+      colorMatrix = output.colorMatrix,
     )
   }
 
@@ -97,4 +101,9 @@ object ProcessPlanner {
 
   private fun ReadableMap.optionalDouble(key: String): Double? =
     if (hasKey(key) && !isNull(key)) getDouble(key) else null
+}
+
+fun ReadableMap.colorMatrix(): FloatArray? {
+  val values = if (hasKey("colorMatrix") && !isNull("colorMatrix")) getArray("colorMatrix") else null
+  return values?.let { array -> FloatArray(array.size()) { array.getDouble(it).toFloat() } }
 }
