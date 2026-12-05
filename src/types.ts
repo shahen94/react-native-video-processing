@@ -32,6 +32,8 @@ export type ThumbnailOptions = {
   format?: ThumbnailFormat;
   /** JPEG quality between 0 and 1. Defaults to 0.8. */
   quality?: number;
+  /** Applied to the thumbnail exactly as `process` applies them to video, for filter previews. */
+  filters?: Filter[];
 };
 
 export type ThumbnailTimes =
@@ -59,6 +61,19 @@ export type CropRect = {
   height: number;
 };
 
+/**
+ * Colour filters with CSS filter semantics. `amount` 0 leaves the video
+ * unchanged; adjustments run from -1 to 1, the others from 0 to 1.
+ */
+export type Filter =
+  | { type: 'brightness'; amount: number }
+  | { type: 'contrast'; amount: number }
+  | { type: 'saturation'; amount: number }
+  | { type: 'hue'; degrees: number }
+  | { type: 'grayscale'; amount?: number }
+  | { type: 'sepia'; amount?: number }
+  | { type: 'invert'; amount?: number };
+
 export type Segment = TimeRange & {
   source: VideoSource;
   crop?: CropRect;
@@ -81,6 +96,8 @@ export type OutputOptions = {
    */
   bitrate?: number;
   removeAudio?: boolean;
+  /** Colour filters, applied in order to every segment after cropping. */
+  filters?: Filter[];
 };
 
 export type JobOptions = {
