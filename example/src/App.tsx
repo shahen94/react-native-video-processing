@@ -10,7 +10,8 @@ export default function App({ isVirtualDevice = false }: AppProps) {
   const [results, setResults] = useState<CaseResult[]>([]);
   const [range, setRange] = useState<TrimRange>();
   const isDone = results.length === cases.length;
-  const failures = results.filter((result) => !result.passed).length;
+  const failed = results.filter((result) => !result.passed);
+  const failures = failed.length;
   const skips = results.filter((result) => result.skipped).length;
 
   useEffect(() => {
@@ -53,6 +54,13 @@ export default function App({ isVirtualDevice = false }: AppProps) {
             : `${failures} of ${cases.length} failed`
           : `Running ${results.length + 1} of ${cases.length}…`}
       </Text>
+      {failures > 0 && (
+        <Text testID="selftest-failures" style={styles.failures}>
+          {failed
+            .map((result) => `❌ ${result.name}: ${result.detail}`)
+            .join('\n')}
+        </Text>
+      )}
       <ScrollView contentContainerStyle={styles.results}>
         {results.map((result) => (
           <View key={result.name} style={styles.row}>
@@ -89,6 +97,12 @@ const styles = StyleSheet.create({
   row: { gap: 2 },
   name: { color: '#fff' },
   detail: { color: '#888', fontSize: 12 },
+  failures: {
+    color: '#ff8a80',
+    fontSize: 12,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+  },
 });
 
 // ---------------------------------------------------------------------------
