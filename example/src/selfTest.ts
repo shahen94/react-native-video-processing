@@ -9,6 +9,7 @@ import {
   getVideoInfo,
   merge,
   presets,
+  ProcessingBuilder,
   reverse,
   trim,
   type Filter,
@@ -287,6 +288,45 @@ export const cases: Case[] = [
       );
       expect(code === 'E_INVALID_OPTIONS', `got ${code}`);
       return code;
+    },
+  },
+  {
+    name: 'builder: trim, crop, filter and resize in one export',
+    run: async () => {
+      const output = await new ProcessingBuilder(landscape)
+        .trim(0.5, 2.5)
+        .crop({ x: 0, y: 0, width: 640, height: 360 })
+        .filter(presets.noir)
+        .resize({ width: 320 })
+        .export();
+      const info = await getVideoInfo(output);
+      expectDuration(info, 2);
+      expectSize(info, 320, 180);
+      const frame = await readPng(
+        (await getThumbnail(output, 1, { format: 'png' })).uri
+      );
+      const [r, g, b] = averageColour(frame, 40, 90).map(Math.round) as Rgb;
+      const isGrey = Math.max(r, g, b) - Math.min(r, g, b) <= COLOUR_TOLERANCE;
+      expect(isGrey, `noir frame ${r},${g},${b} is grey`);
+      return describe(info);
+    },
+  },
+  {
+    name: 'builder: a JSON spec merges two trimmed clips',
+    run: async () => {
+      const stored = JSON.stringify(
+        new ProcessingBuilder(landscape)
+          .trim(0, 1)
+          .append(silent, (clip) => clip.trim(0, 1))
+          .toSpec()
+      );
+      const output = await ProcessingBuilder.fromSpec(
+        JSON.parse(stored)
+      ).export();
+      const info = await getVideoInfo(output);
+      expectDuration(info, 2);
+      expectSize(info, 1280, 720);
+      return describe(info);
     },
   },
   {
