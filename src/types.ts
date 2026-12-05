@@ -109,6 +109,14 @@ export type JobOptions = {
 
 export type ProcessOptions = OutputOptions & JobOptions;
 
+/**
+ * A whole edit as plain data: the clips to play back to back plus the output
+ * options. JSON-serialisable when every source is a string or `{ uri }`.
+ */
+export type ProcessingSpec = OutputOptions & {
+  clips: Segment[];
+};
+
 export type ProcessResult = {
   /** `file://` URI of an H.264/AAC MP4 in the app's cache directory. */
   uri: string;
