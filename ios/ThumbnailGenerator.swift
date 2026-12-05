@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import UIKit
 
 struct ThumbnailOptions {
@@ -6,12 +7,14 @@ struct ThumbnailOptions {
   let maxHeight: Int?
   let isPNG: Bool
   let quality: Double
+  let colorMatrix: ColorMatrix?
 
   init(_ dictionary: NSDictionary) {
     maxWidth = (dictionary["maxWidth"] as? NSNumber)?.intValue
     maxHeight = (dictionary["maxHeight"] as? NSNumber)?.intValue
     isPNG = dictionary["format"] as? String == "png"
     quality = (dictionary["quality"] as? NSNumber)?.doubleValue ?? 0.8
+    colorMatrix = ColorMatrix(dictionary["colorMatrix"])
   }
 }
 
@@ -27,8 +30,13 @@ enum ThumbnailGenerator {
     let lastFrameTime = lastFrameSeconds(metadata)
     var thumbnails: [[String: Any]] = []
 
+    let context = options.colorMatrix.map { _ in CIContext.unmanaged() }
+
     for time in times {
-      let image = try await frame(generator, at: min(time, lastFrameTime))
+      var image = try await frame(generator, at: min(time, lastFrameTime))
+      if let colorMatrix = options.colorMatrix, let context {
+        image = try filtered(image, with: colorMatrix, in: context)
+      }
       let uiImage = UIImage(cgImage: image)
       guard let data = options.isPNG ? uiImage.pngData() : uiImage.jpegData(compressionQuality: options.quality) else {
         throw VideoProcessingError.processing("Could not encode the frame at \(time)s")
@@ -43,6 +51,15 @@ enum ThumbnailGenerator {
       ])
     }
     return thumbnails
+  }
+
+  private static func filtered(_ image: CGImage, with colorMatrix: ColorMatrix, in context: CIContext) throws -> CGImage {
+    let input = CIImage(cgImage: image)
+    let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+    guard let output = context.createCGImage(colorMatrix.apply(to: input), from: input.extent, format: .RGBA8, colorSpace: colorSpace) else {
+      throw VideoProcessingError.processing("Could not apply filters to the thumbnail")
+    }
+    return output
   }
 
   /// Zero tolerance fails at exactly the duration, so requests past the end get the final frame.
