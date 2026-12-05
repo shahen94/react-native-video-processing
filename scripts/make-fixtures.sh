@@ -23,14 +23,13 @@ ffmpeg -y -loglevel error \
   -c:v libx264 -preset veryfast -crf 32 -pix_fmt yuv420p -g 24 -an -movflags +faststart silent.mp4
 
 # 2 s, 320x240, four solid quadrants (red, green, blue, mid grey) for the filter pixel checks.
-# Tagged BT.709 so every decoder converts its colours the same way.
+# Written directly as YUV so the grey is exactly neutral (Cb = Cr = 128): converting an RGB grey
+# rounds Cr to 127, and decoders that assume different colour matrices then disagree on its tint.
+# The frames are labelled BT.709 with setparams rather than output flags, which would make ffmpeg
+# convert them and round the grey off neutral again.
+quadrant() { echo "if(lt(X,W/2),if(lt(Y,H/2),$1,$3),if(lt(Y,H/2),$2,$4))"; }
 ffmpeg -y -loglevel error \
-  -f lavfi -i "color=c=0xDC2828:s=160x120:r=24:d=2" \
-  -f lavfi -i "color=c=0x28B43C:s=160x120:r=24:d=2" \
-  -f lavfi -i "color=c=0x283CC8:s=160x120:r=24:d=2" \
-  -f lavfi -i "color=c=0x808080:s=160x120:r=24:d=2" \
-  -filter_complex "[0][1][2][3]xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0,format=yuv420p" \
-  -c:v libx264 -preset veryfast -crf 12 -g 24 -an \
-  -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart patches.mp4
+  -f lavfi -i "nullsrc=s=320x240:r=24:d=2,format=yuv420p,geq=lum='$(quadrant 83 137 71 126)':cb='$(quadrant 109 89 191 128)':cr='$(quadrant 207 71 113 128)',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv" \
+  -c:v libx264 -preset veryfast -crf 12 -g 24 -an -movflags +faststart patches.mp4
 
 ls -lh "$out"
