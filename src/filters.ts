@@ -2,7 +2,8 @@ import { invalidOptions } from './errors';
 import grainShader from './effects/generated/grain';
 import vignetteShader from './effects/generated/vignette';
 import { toNativeShader, type NativeShader } from './effects/shaderModule';
-import type { Filter } from './types';
+import { resolveSource } from './source';
+import type { Filter, VideoSource } from './types';
 
 /** Ready-made looks. They are plain filter lists, so they can be extended or combined. */
 export const presets = {
@@ -28,6 +29,8 @@ export const presets = {
     { type: 'brightness', amount: 0.03 },
   ],
 } satisfies Record<string, Filter[]>;
+
+const MAX_BLUR_RADIUS = 0.1;
 
 const IDENTITY: Affine = [
   [1, 0, 0, 0],
@@ -58,8 +61,8 @@ export function toNativeEffects(filters: Filter[]): NativeEffect[] {
   let colours: Affine | undefined;
   filters.forEach((filter, index) => {
     const label = `filters[${index}]`;
-    const shader = shaderStage(filter, label);
-    if (!shader) {
+    const stage = passStage(filter, label);
+    if (stage === undefined) {
       colours = compose(colours ?? IDENTITY, filterAffine(filter, label));
       return;
     }
@@ -67,7 +70,9 @@ export function toNativeEffects(filters: Filter[]): NativeEffect[] {
       effects.push({ type: 'colorMatrix', matrix: toMatrix(colours) });
       colours = undefined;
     }
-    effects.push(shader);
+    if (stage) {
+      effects.push(stage);
+    }
   });
   if (colours) {
     effects.push({ type: 'colorMatrix', matrix: toMatrix(colours) });
@@ -75,7 +80,11 @@ export function toNativeEffects(filters: Filter[]): NativeEffect[] {
   return effects;
 }
 
-function shaderStage(filter: Filter, label: string): NativeEffect | undefined {
+/** A stage of its own for non-colour filters, `null` for one with no effect, `undefined` for colour filters. */
+function passStage(
+  filter: Filter,
+  label: string
+): NativeEffect | null | undefined {
   switch (filter.type) {
     case 'vignette':
       return {
@@ -92,8 +101,32 @@ function shaderStage(filter: Filter, label: string): NativeEffect | undefined {
           uAmount: unitInterval(filter.amount, `${label}.amount`),
         }),
       };
+    case 'blur': {
+      const radius = blurRadius(filter.radius, `${label}.radius`);
+      return radius > 0 ? { type: 'blur', radius } : null;
+    }
+    case 'lut':
+      return { type: 'lut', source: lutSource(filter.source, label) };
     default:
       return undefined;
+  }
+}
+
+function blurRadius(value: number, name: string): number {
+  const radius = finite(value, name);
+  if (radius < 0 || radius > MAX_BLUR_RADIUS) {
+    throw invalidOptions(`${name} must be between 0 and ${MAX_BLUR_RADIUS}`);
+  }
+  return radius;
+}
+
+function lutSource(source: VideoSource, label: string): string {
+  try {
+    return resolveSource(source);
+  } catch {
+    throw invalidOptions(
+      `${label}.source must be a .cube file URI, path or asset`
+    );
   }
 }
 
@@ -134,12 +167,14 @@ function filterAffine(filter: Filter, label: string): Affine {
       return invert(strength(filter.amount, label));
     case 'vignette':
     case 'grain':
+    case 'blur':
+    case 'lut':
       throw invalidOptions(
         `${label} (${filter.type}) is not a colour filter, so it has no matrix`
       );
     default:
       throw invalidOptions(
-        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia, invert, vignette or grain`
+        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia, invert, vignette, grain, blur or lut`
       );
   }
 }
@@ -258,7 +293,11 @@ function finite(value: number, name: string): number {
 export type NativeEffect =
   /** 4x5 row-major; see filterMatrix. */
   | { type: 'colorMatrix'; matrix: number[] }
-  | ({ type: 'shader' } & NativeShader);
+  | ({ type: 'shader' } & NativeShader)
+  /** Standard deviation as a fraction of the frame's shorter side. */
+  | { type: 'blur'; radius: number }
+  /** A `.cube` file, resolved like a video source. */
+  | { type: 'lut'; source: string };
 
 /** Three rows (R, G, B) of [r, g, b, offset]. */
 type Affine = [AffineRow, AffineRow, AffineRow];
