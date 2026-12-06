@@ -16,7 +16,17 @@ import {
   type VideoInfo,
   type VideoSource,
 } from 'react-native-video-processing';
+import NativeVideoProcessing from '../../src/NativeVideoProcessing';
+import {
+  toNativeShader,
+  type NativeShader,
+} from '../../src/effects/shaderModule';
+import { toNativeOutput, toNativeSegment } from '../../src/validation';
 import { averageColour, readPng, type Rgb } from './pixels';
+import fillShader from './shaders/generated/fill';
+import invertShader from './shaders/generated/invert';
+import timeShader from './shaders/generated/time';
+import uvShader from './shaders/generated/uv';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
 const portrait = require('../assets/fixtures/portrait.mp4');
@@ -360,6 +370,85 @@ export const cases: Case[] = [
       return checkColours(preview, expectedColours(source, filters));
     },
   },
+  {
+    name: 'shaders: invert matches the JS maths',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await patchColours(
+        await exportWithShaders(patches, [toNativeShader(invertShader)])
+      );
+      return checkColours(
+        output,
+        expectedColours(unfiltered, [{ type: 'invert' }])
+      );
+    },
+  },
+  {
+    name: 'shaders: uv runs from the top left',
+    run: async () => {
+      const output = await patchColours(
+        await exportWithShaders(patches, [toNativeShader(uvShader)])
+      );
+      return checkColours(output, {
+        red: [64, 64, 0],
+        green: [191, 64, 0],
+        blue: [64, 191, 0],
+        grey: [191, 191, 0],
+      });
+    },
+  },
+  {
+    name: 'shaders: parameters reach the shader',
+    run: async () => {
+      const shader = toNativeShader(fillShader, {
+        uColour: [0.2, 0.4, 0.6],
+        uStrength: 0.5,
+      });
+      const output = await patchColours(
+        await exportWithShaders(patches, [shader])
+      );
+      const fill: Rgb = [25.5, 51, 76.5];
+      return checkColours(output, {
+        red: fill,
+        green: fill,
+        blue: fill,
+        grey: fill,
+      });
+    },
+  },
+  {
+    name: 'shaders: uTime is the output time',
+    run: async () => {
+      const output = await exportWithShaders(patches, [
+        toNativeShader(timeShader),
+      ]);
+      const report: string[] = [];
+      for (const seconds of [0.5, 1.5]) {
+        const colours = await patchColours(output, undefined, seconds);
+        const red = (seconds / 2) * 255;
+        checkColours(colours, {
+          red: [red, 0, 0],
+          green: [red, 0, 0],
+          blue: [red, 0, 0],
+          grey: [red, 0, 0],
+        });
+        report.push(`${seconds}s red ${Math.round(colours.red[0])}`);
+      }
+      return report.join(', ');
+    },
+  },
+  {
+    name: 'shaders: native code rejects an unknown format',
+    run: async () => {
+      const shader = { ...toNativeShader(invertShader), formatVersion: 2 };
+      const code = await exportWithShaders(patches, [shader]).then(
+        () => 'resolved',
+        (error) => error.code
+      );
+      expect(code === 'E_INVALID_OPTIONS', `got ${code}`);
+      return code;
+    },
+  },
 ];
 
 export async function runSelfTest(
@@ -433,15 +522,34 @@ function filterCase(name: string, filters: Filter[]): Case {
   };
 }
 
+/** Shaders aren't public API yet, so these cases call the native module directly. */
+async function exportWithShaders(
+  source: VideoSource,
+  shaders: NativeShader[]
+): Promise<string> {
+  const output = { ...toNativeOutput({ removeAudio: true }), shaders };
+  const segment = toNativeSegment({ source }, 0);
+  const { uri } = await NativeVideoProcessing.process(
+    `selftest-shaders-${Date.now()}`,
+    [segment],
+    output
+  );
+  return uri;
+}
+
 async function exportedPatchColours(filters: Filter[]): Promise<PatchColours> {
   return patchColours(await compress(patches, { filters, removeAudio: true }));
 }
 
 async function patchColours(
   source: VideoSource,
-  filters?: Filter[]
+  filters?: Filter[],
+  seconds = 1
 ): Promise<PatchColours> {
-  const thumbnail = await getThumbnail(source, 1, { format: 'png', filters });
+  const thumbnail = await getThumbnail(source, seconds, {
+    format: 'png',
+    filters,
+  });
   const png = await readPng(thumbnail.uri);
   const entries = Object.entries(PATCH_CENTRES).map(([patch, [x, y]]) => [
     patch,

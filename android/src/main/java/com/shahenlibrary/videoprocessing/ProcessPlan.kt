@@ -18,6 +18,7 @@ data class OutputRequest(
   val bitrate: Int?,
   val removeAudio: Boolean,
   val colorMatrix: FloatArray?,
+  val shaders: List<ShaderEffect>,
 )
 
 /** A segment once its source has been probed and its options checked against it. */
@@ -38,7 +39,10 @@ data class ProcessPlan(
   val bitrate: Int,
   val hasAudio: Boolean,
   val colorMatrix: FloatArray?,
-)
+  val shaders: List<ShaderEffect>,
+) {
+  val hasEffects: Boolean get() = colorMatrix != null || shaders.isNotEmpty()
+}
 
 object ProcessPlanner {
   fun parseSegments(array: ReadableArray): List<SegmentRequest> =
@@ -67,6 +71,7 @@ object ProcessPlanner {
       bitrate = map.optionalDouble("bitrate")?.roundToInt(),
       removeAudio = map.hasKey("removeAudio") && map.getBoolean("removeAudio"),
       colorMatrix = map.colorMatrix(),
+      shaders = ShaderEffect.list(if (map.hasKey("shaders")) map.getArray("shaders") else null),
     )
 
   fun plan(segments: List<Pair<SegmentRequest, VideoMetadata>>, output: OutputRequest): ProcessPlan {
@@ -89,6 +94,7 @@ object ProcessPlanner {
       ),
       hasAudio = hasForwardAudio && !output.removeAudio,
       colorMatrix = output.colorMatrix,
+      shaders = output.shaders,
     )
   }
 

@@ -63,7 +63,7 @@ public final class VideoProcessingImpl: NSObject {
         }
         try Task.checkCancellation()
 
-        let plan = try ProcessPlanner.plan(probed, output: OutputRequest(output))
+        let plan = try ProcessPlanner.plan(probed, output: try OutputRequest(output))
         let outputURL = try cacheDirectory("rnvp").appendingPathComponent("\(UUID().uuidString).mp4")
         let exporter = VideoExporter(plan: plan, outputURL: outputURL) { progress in
           self?.onProgress?(jobId, progress)
