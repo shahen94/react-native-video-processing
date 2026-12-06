@@ -80,20 +80,44 @@ controller.abort(); // job rejects with code E_CANCELLED and partial output is d
 
 #### Combining operations
 
-`trim`, `crop`, `merge`, `reverse` and `boomerang` are shorthands for `process`, which plays a list of segments back to back in a single encode:
+`ProcessingBuilder` puts several operations into one export:
+
+```ts
+import { ProcessingBuilder, presets } from 'react-native-video-processing';
+
+const { uri } = await new ProcessingBuilder(clip)
+  .trim(2, 8)
+  .crop({ x: 0, y: 280, width: 1080, height: 1080 })
+  .append(outro, (c) => c.trim(0, 2))
+  .filter(presets.vintage)
+  .resize({ width: 720 })
+  .bitrate(2_000_000)
+  .export({ onProgress: setProgress });
+```
+
+- `trim`, `crop` and `reverse` change the most recently added clip. Calling `trim` or `crop` again narrows the earlier one: `trim(2, 8).trim(1, 3)` keeps seconds 3 to 5 of the source.
+- `filter`, `resize`, `bitrate` and `removeAudio` apply to the whole result. Frames always go through crop, then filters, then scaling, whatever order you call the methods in; only the order of `filter` calls matters.
+- `append` adds a clip, and `boomerang` adds the current clip played backwards.
+- Every method returns a new builder, so a base edit can be branched, for example to preview several looks with `thumbnail(time)`.
+
+`toSpec()` turns an edit into plain data that can be stored as JSON, and `ProcessingBuilder.fromSpec(spec)` reads it back. `process(spec)` runs a spec directly:
 
 ```ts
 import { process } from 'react-native-video-processing';
 
-await process(
-  [
+await process({
+  clips: [
     { source: intro, endTime: 2 },
     { source: clip, startTime: 5, endTime: 9, crop: { x: 0, y: 280, width: 1080, height: 1080 } },
     { source: clip, startTime: 5, endTime: 9, reverse: true },
   ],
-  { width: 720, bitrate: 2_000_000 }
-);
+  filters: presets.warm,
+  width: 720,
+  bitrate: 2_000_000,
+});
 ```
+
+`trim`, `crop`, `merge`, `reverse` and `boomerang`, and the original `process(segments, options)` form, all still work and build the same edits.
 
 The output takes the size of the first segment (after cropping), fitted inside `width`/`height`. Later segments are letterboxed to that size.
 

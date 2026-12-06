@@ -9,7 +9,9 @@ import {
 } from './validation';
 import type {
   CropRect,
+  JobOptions,
   ProcessOptions,
+  ProcessingSpec,
   ProcessResult,
   Segment,
   Thumbnail,
@@ -53,10 +55,26 @@ export async function getThumbnail(
 }
 
 /** Runs segments back to back into a single output. Every other operation is built on this. */
-export async function process(
+export function process(
+  spec: ProcessingSpec,
+  options?: JobOptions
+): Promise<ProcessResult>;
+export function process(
   segments: Segment[],
+  options?: ProcessOptions
+): Promise<ProcessResult>;
+export async function process(
+  input: ProcessingSpec | Segment[],
   options: ProcessOptions = {}
 ): Promise<ProcessResult> {
+  if (!Array.isArray(input)) {
+    const { clips, ...output } = input ?? {};
+    if (!Array.isArray(clips)) {
+      throw invalidOptions('spec.clips must be an array of clips');
+    }
+    return process(clips, { ...output, ...options });
+  }
+  const segments = input;
   if (segments.length === 0) {
     throw invalidOptions('at least one segment is required');
   }
