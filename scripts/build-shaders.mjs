@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
+import prettier from 'prettier';
 
 const FORMAT_VERSION = 1;
 const PARAM_TYPES = new Set(['float', 'vec2', 'vec3', 'vec4', 'mat4']);
@@ -55,9 +56,10 @@ try {
     const sourcePath = join(shaderDirectory, file);
     const params = paramDeclarations(name, declaredParams[name] ?? {});
     const module = translate(name, sourcePath, params, workDirectory);
+    const outputPath = join(outputDirectory, `${name}.ts`);
     writeFileSync(
-      join(outputDirectory, `${name}.ts`),
-      moduleSource(module, relative(process.cwd(), sourcePath))
+      outputPath,
+      await formatted(moduleSource(module, relative(process.cwd(), sourcePath)), outputPath)
     );
     console.log(`${sourcePath} → ${join(outputDirectory, `${name}.ts`)}`);
   }
@@ -171,6 +173,12 @@ function run(command, args, rename) {
     const diagnostics = rename ? output.split(rename.from).join(rename.to) : output;
     throw new Error(`${basename(command)} failed\n${diagnostics || error.message}`);
   }
+}
+
+/** Generated files go through the project's Prettier config, so lint and the CI diff agree. */
+async function formatted(source, filepath) {
+  const config = await prettier.resolveConfig(filepath);
+  return prettier.format(source, { ...config, filepath });
 }
 
 function moduleSource(module, sourcePath) {
