@@ -26,8 +26,6 @@ const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
 const CASE_TIMEOUT_MS = 120_000;
 const COLOUR_TOLERANCE = 8;
-/** Far above the default for 320x240, so chroma quantization doesn't eat into the colour tolerance. */
-const PATCHES_BITRATE = 4_000_000;
 const PATCH_CENTRES = {
   red: [80, 60],
   green: [240, 60],
@@ -396,12 +394,7 @@ function filterCase(name: string, filters: Filter[]): Case {
 }
 
 async function exportedPatchColours(filters: Filter[]): Promise<PatchColours> {
-  const output = await compress(patches, {
-    filters,
-    removeAudio: true,
-    bitrate: PATCHES_BITRATE,
-  });
-  return patchColours(output);
+  return patchColours(await compress(patches, { filters, removeAudio: true }));
 }
 
 async function patchColours(
