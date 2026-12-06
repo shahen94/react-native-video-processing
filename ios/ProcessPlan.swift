@@ -32,13 +32,15 @@ struct OutputRequest {
   let bitrate: Int?
   let removeAudio: Bool
   let colorMatrix: ColorMatrix?
+  let shaders: [ShaderEffect]
 
-  init(_ dictionary: NSDictionary) {
+  init(_ dictionary: NSDictionary) throws {
     width = (dictionary["width"] as? NSNumber)?.intValue
     height = (dictionary["height"] as? NSNumber)?.intValue
     bitrate = (dictionary["bitrate"] as? NSNumber)?.intValue
     removeAudio = (dictionary["removeAudio"] as? NSNumber)?.boolValue ?? false
     colorMatrix = ColorMatrix(dictionary["colorMatrix"])
+    shaders = try ShaderEffect.list(dictionary["shaders"])
   }
 }
 
@@ -60,6 +62,7 @@ struct ProcessPlan {
   let frameRate: Float
   let hasAudio: Bool
   let colorMatrix: ColorMatrix?
+  let shaders: [ShaderEffect]
 
   var totalDuration: CMTime {
     segments.reduce(.zero) { $0 + $1.timeRange.duration }
@@ -94,7 +97,8 @@ enum ProcessPlanner {
       ),
       frameRate: first.metadata.frameRate > 0 ? first.metadata.frameRate : 30,
       hasAudio: hasForwardAudio && !output.removeAudio,
-      colorMatrix: output.colorMatrix
+      colorMatrix: output.colorMatrix,
+      shaders: output.shaders
     )
   }
 
