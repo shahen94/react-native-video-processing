@@ -51,10 +51,11 @@ final class VideoFrameSource {
     return nil
   }
 
-  private func render(_ segment: PlannedSegment) -> (CVPixelBuffer) throws -> CVPixelBuffer {
-    { [renderer, makeBuffer] decoded in
+  /// The closure takes the frame's time relative to the start of the segment's output.
+  private func render(_ segment: PlannedSegment) -> (CVPixelBuffer, CMTime) throws -> CVPixelBuffer {
+    { [renderer, makeBuffer, segmentOffset] decoded, time in
       let output = try makeBuffer()
-      renderer.render(decoded, segment: segment, into: output)
+      try renderer.render(decoded, segment: segment, time: segmentOffset + time, into: output)
       return output
     }
   }
@@ -88,11 +89,11 @@ private protocol SegmentFrameIterator {
 
 private final class ForwardFrameIterator: SegmentFrameIterator {
   private let segment: PlannedSegment
-  private let render: (CVPixelBuffer) throws -> CVPixelBuffer
+  private let render: (CVPixelBuffer, CMTime) throws -> CVPixelBuffer
   private var reader: AVAssetReader?
   private var output: AVAssetReaderTrackOutput?
 
-  init(segment: PlannedSegment, render: @escaping (CVPixelBuffer) throws -> CVPixelBuffer) {
+  init(segment: PlannedSegment, render: @escaping (CVPixelBuffer, CMTime) throws -> CVPixelBuffer) {
     self.segment = segment
     self.render = render
   }
@@ -106,7 +107,8 @@ private final class ForwardFrameIterator: SegmentFrameIterator {
       guard segment.timeRange.containsTime(time), let decoded = CMSampleBufferGetImageBuffer(sample) else {
         continue
       }
-      return RenderedFrame(buffer: try render(decoded), time: time - segment.timeRange.start)
+      let outputTime = time - segment.timeRange.start
+      return RenderedFrame(buffer: try render(decoded, outputTime), time: outputTime)
     }
     if reader?.status == .failed {
       throw VideoProcessingError.processing("Decoding failed", reader?.error)
@@ -121,12 +123,12 @@ private final class ReversedFrameIterator: SegmentFrameIterator {
   private static let windowDuration = CMTime(value: 1, timescale: 2)
 
   private let segment: PlannedSegment
-  private let render: (CVPixelBuffer) throws -> CVPixelBuffer
+  private let render: (CVPixelBuffer, CMTime) throws -> CVPixelBuffer
   private var windowEnd: CMTime
   private var pending: [(buffer: CVPixelBuffer, sourceTime: CMTime)] = []
   private var lastSourceTime: CMTime?
 
-  init(segment: PlannedSegment, render: @escaping (CVPixelBuffer) throws -> CVPixelBuffer) {
+  init(segment: PlannedSegment, render: @escaping (CVPixelBuffer, CMTime) throws -> CVPixelBuffer) {
     self.segment = segment
     self.render = render
     windowEnd = segment.timeRange.end
@@ -155,7 +157,8 @@ private final class ReversedFrameIterator: SegmentFrameIterator {
       guard window.containsTime(time), let decoded = CMSampleBufferGetImageBuffer(sample) else {
         continue
       }
-      pending.append((try render(decoded), time))
+      // Frames render before the last one is known, so the output time is approximate here.
+      pending.append((try render(decoded, segment.timeRange.end - time), time))
     }
     if reader.status == .failed {
       throw VideoProcessingError.processing("Decoding failed", reader.error)
