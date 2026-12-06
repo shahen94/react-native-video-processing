@@ -257,7 +257,9 @@ describe('export', () => {
     expect(output).toEqual({
       width: 320,
       removeAudio: true,
-      colorMatrix: filterMatrix([{ type: 'invert' }]),
+      effects: [
+        { type: 'colorMatrix', matrix: filterMatrix([{ type: 'invert' }]) },
+      ],
     });
     expect(native.onProgress).toHaveBeenCalled();
   });
@@ -275,7 +277,7 @@ describe('thumbnail', () => {
     expect(times).toEqual([3]);
     expect(options).toMatchObject({
       maxWidth: 200,
-      colorMatrix: filterMatrix(presets.noir),
+      effects: [{ type: 'colorMatrix', matrix: filterMatrix(presets.noir) }],
     });
   });
 
