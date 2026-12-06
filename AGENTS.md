@@ -19,7 +19,7 @@ example/.maestro/    Maestro flow CI uses to assert the self-test passed
 
 ## Setup and commands
 
-`mise.toml` pins Node, pnpm, JDK 17, Ruby and Maestro. Run commands through mise, so the pinned versions win over whatever else is on your `PATH`:
+`mise.toml` pins Node, pnpm, JDK 17, Ruby, Maestro, and the shader translators glslang and SPIRV-Cross. Run commands through mise, so the pinned versions win over whatever else is on your `PATH`:
 
 ```sh
 mise install
@@ -29,6 +29,7 @@ pnpm test          # Jest
 pnpm typecheck
 pnpm lint          # --fix to format
 pnpm run prepare   # bob build into lib/
+pnpm shaders       # after editing a .frag; CI fails if the generated files differ
 
 pnpm example ios       # or android; needs Metro: pnpm example start
 cd example/ios && bundle exec pod install   # after native or podspec changes
