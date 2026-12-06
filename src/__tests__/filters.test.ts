@@ -1,4 +1,4 @@
-import { filterMatrix, presets } from '../filters';
+import { filterMatrix, presets, toNativeEffects } from '../filters';
 import { toNativeOutput, toNativeThumbnailOptions } from '../validation';
 import type { Filter } from '../types';
 
@@ -134,11 +134,104 @@ describe('presets', () => {
   });
 });
 
+describe('toNativeEffects', () => {
+  it('merges adjacent colour filters into one matrix', () => {
+    expect(toNativeEffects(presets.noir)).toEqual([
+      { type: 'colorMatrix', matrix: filterMatrix(presets.noir) },
+    ]);
+  });
+
+  it('keeps the order around shader filters', () => {
+    const effects = toNativeEffects([
+      { type: 'sepia' },
+      { type: 'invert' },
+      { type: 'vignette', amount: 0.4 },
+      { type: 'contrast', amount: 0.2 },
+      { type: 'grain', amount: 0.3 },
+    ]);
+    expect(effects.map(stageName)).toEqual([
+      'colorMatrix',
+      'vignette',
+      'colorMatrix',
+      'grain',
+    ]);
+    expect(effects[0]).toEqual({
+      type: 'colorMatrix',
+      matrix: filterMatrix([{ type: 'sepia' }, { type: 'invert' }]),
+    });
+    expect(effects[2]).toEqual({
+      type: 'colorMatrix',
+      matrix: filterMatrix([{ type: 'contrast', amount: 0.2 }]),
+    });
+  });
+
+  it('packs the vignette amount and radius, with radius 0.5 by default', () => {
+    const [custom] = toNativeEffects([
+      { type: 'vignette', amount: 0.4, radius: 0.2 },
+    ]);
+    const [fallback] = toNativeEffects([{ type: 'vignette', amount: 0.4 }]);
+    expect(custom).toMatchObject({ type: 'shader', params: [0.4, 0.2, 0, 0] });
+    expect(fallback).toMatchObject({ params: [0.4, 0.5, 0, 0] });
+  });
+
+  it('packs the grain amount', () => {
+    const [grain] = toNativeEffects([{ type: 'grain', amount: 0.3 }]);
+    expect(grain).toMatchObject({ type: 'shader', params: [0.3, 0, 0, 0] });
+  });
+
+  it.each<[string, Filter, string]>([
+    [
+      'a vignette amount above 1',
+      { type: 'vignette', amount: 1.5 },
+      'filters[0].amount must be between 0 and 1',
+    ],
+    [
+      'a negative vignette radius',
+      { type: 'vignette', amount: 0.5, radius: -0.1 },
+      'filters[0].radius must be between 0 and 1',
+    ],
+    [
+      'a missing grain amount',
+      { type: 'grain' } as unknown as Filter,
+      'filters[0].amount must be a finite number',
+    ],
+  ])('rejects %s', (_, filter, message) => {
+    expect(() => toNativeEffects([filter])).toThrow(
+      expect.objectContaining({ code: 'E_INVALID_OPTIONS', message })
+    );
+  });
+
+  it('labels errors with the position in the whole list', () => {
+    expect(() =>
+      toNativeEffects([
+        { type: 'grain', amount: 0.2 },
+        { type: 'brightness', amount: 3 },
+      ])
+    ).toThrow(
+      expect.objectContaining({
+        message: 'filters[1].amount must be between -1 and 1',
+      })
+    );
+  });
+});
+
+describe('filterMatrix with shader filters', () => {
+  it('rejects them, since they have no matrix', () => {
+    expect(() => filterMatrix([{ type: 'vignette', amount: 0.3 }])).toThrow(
+      expect.objectContaining({
+        code: 'E_INVALID_OPTIONS',
+        message:
+          'filters[0] (vignette) is not a colour filter, so it has no matrix',
+      })
+    );
+  });
+});
+
 describe('native options', () => {
-  it('sends a colour matrix only when there are filters', () => {
+  it('sends effects only when there are filters', () => {
     expect(toNativeOutput({ filters: [] })).toEqual({});
-    expect(toNativeOutput({ filters: presets.noir }).colorMatrix).toEqual(
-      filterMatrix(presets.noir)
+    expect(toNativeOutput({ filters: presets.noir }).effects).toEqual(
+      toNativeEffects(presets.noir)
     );
   });
 
@@ -148,9 +241,17 @@ describe('native options', () => {
     ).toThrow(expect.objectContaining({ code: 'E_INVALID_OPTIONS' }));
   });
 
-  it('passes the same matrix to thumbnails', () => {
-    const native = toNativeThumbnailOptions({ filters: [{ type: 'invert' }] });
-    expect(native.colorMatrix).toEqual(filterMatrix([{ type: 'invert' }]));
+  it('passes the same effects to thumbnails', () => {
+    const filters: Filter[] = [
+      { type: 'invert' },
+      { type: 'grain', amount: 0.2 },
+    ];
+    const native = toNativeThumbnailOptions({ filters });
+    expect(native.effects).toEqual(toNativeEffects(filters));
     expect(native).not.toHaveProperty('filters');
   });
 });
+
+function stageName(effect: ReturnType<typeof toNativeEffects>[number]): string {
+  return effect.type === 'shader' ? effect.id.split('-')[0]! : effect.type;
+}
