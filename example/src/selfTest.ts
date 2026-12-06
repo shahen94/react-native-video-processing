@@ -22,7 +22,7 @@ import {
   type NativeShader,
 } from '../../src/effects/shaderModule';
 import { toNativeOutput, toNativeSegment } from '../../src/validation';
-import { averageColour, readPng, type Rgb } from './pixels';
+import { averageColour, luminanceSpread, readPng, type Rgb } from './pixels';
 import fillShader from './shaders/generated/fill';
 import invertShader from './shaders/generated/invert';
 import timeShader from './shaders/generated/time';
@@ -37,6 +37,11 @@ const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
 const CASE_TIMEOUT_MS = 120_000;
 const COLOUR_TOLERANCE = 8;
+/** Grain is noise the encoder can't predict; at the default bitrate it smooths most of it away. */
+const GRAIN_BITRATE = 4_000_000;
+const MIN_GRAIN_SPREAD = 4;
+/** Every patch centre is halfway from the frame's centre to a corner. */
+const VIGNETTE: Filter = { type: 'vignette', amount: 0.6, radius: 0 };
 const PATCH_CENTRES = {
   red: [80, 60],
   green: [240, 60],
@@ -362,6 +367,51 @@ export const cases: Case[] = [
   filterCase('invert', [{ type: 'invert' }]),
   filterCase('vintage preset', presets.vintage),
   {
+    name: 'filters: vignette darkens towards the corners',
+    run: async () => {
+      // Halfway to the corners, smoothstep(0, 1, 0.5) = 0.5, so the patches are scaled by 1 - 0.6 * 0.5.
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours([VIGNETTE]);
+      const sameShade: Filter[] = [{ type: 'brightness', amount: -0.3 }];
+      return checkColours(output, expectedColours(unfiltered, sameShade));
+    },
+  },
+  {
+    name: 'filters: grain adds noise and keeps the average',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await compress(patches, {
+        filters: [{ type: 'grain', amount: 0.5 }],
+        removeAudio: true,
+        bitrate: GRAIN_BITRATE,
+      });
+      const png = await readPng(
+        (await getThumbnail(output, 1, { format: 'png' })).uri
+      );
+      const [x, y] = PATCH_CENTRES.grey;
+      const average = averageColour(png, x, y).map(Math.round);
+      const want = unfiltered.grey.map(Math.round);
+      const isAverageKept = average.every(
+        (value, channel) => Math.abs(value - want[channel]!) <= COLOUR_TOLERANCE
+      );
+      expect(isAverageKept, `grey ${average.join(',')} ≈ ${want.join(',')}`);
+      const spread = luminanceSpread(png, x, y);
+      expect(
+        spread >= MIN_GRAIN_SPREAD,
+        `grey spread ${spread.toFixed(1)} ≥ ${MIN_GRAIN_SPREAD}`
+      );
+      return `grey ${average.join(',')}, spread ${spread.toFixed(1)}`;
+    },
+  },
+  {
+    name: 'filters: thumbnails run shader filters like the export',
+    run: async () => {
+      const preview = await patchColours(patches, [VIGNETTE]);
+      const exported = await exportedPatchColours([VIGNETTE]);
+      return checkColours(preview, exported);
+    },
+  },
+  {
     name: 'filters: thumbnails preview the same colours',
     run: async () => {
       const filters: Filter[] = [{ type: 'invert' }];
@@ -527,7 +577,8 @@ async function exportWithShaders(
   source: VideoSource,
   shaders: NativeShader[]
 ): Promise<string> {
-  const output = { ...toNativeOutput({ removeAudio: true }), shaders };
+  const effects = shaders.map((shader) => ({ type: 'shader', ...shader }));
+  const output = { ...toNativeOutput({ removeAudio: true }), effects };
   const segment = toNativeSegment({ source }, 0);
   const { uri } = await NativeVideoProcessing.process(
     `selftest-shaders-${Date.now()}`,
