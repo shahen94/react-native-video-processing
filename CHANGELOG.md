@@ -1,5 +1,17 @@
 # react-native-video-processing
 
+## 3.0.0-beta.2
+
+### Minor Changes
+
+- [#418](https://github.com/shahen94/react-native-video-processing/pull/418) [`24f3aca`](https://github.com/shahen94/react-native-video-processing/commit/24f3acaa5bf6e61f6a8c7f6efeff19cb7a04a821) Thanks [@shahen94](https://github.com/shahen94)! - Adds colour filters: `brightness`, `contrast`, `saturation`, `hue`, `grayscale`, `sepia` and `invert`, through a new `filters` option on processing calls and thumbnails, plus `presets` (`vintage`, `noir`, `fade`, `vivid`, `warm`) and `filterMatrix()`. Filters follow CSS `filter()` semantics, combine into one pass, and produce the same colours on iOS and Android.
+
+- [#419](https://github.com/shahen94/react-native-video-processing/pull/419) [`1470b97`](https://github.com/shahen94/react-native-video-processing/commit/1470b9761c105f3ab34d025e89673975d6c62685) Thanks [@shahen94](https://github.com/shahen94)! - Adds `ProcessingBuilder` for combining trims, crops, reversals, merges, filters and output options into one export, with `thumbnail()` previews. Edits can be stored as plain data with `toSpec()` and restored with `ProcessingBuilder.fromSpec()`, and `process()` now also accepts that spec. Existing functions, including `process(segments, options)`, are unchanged.
+
+### Patch Changes
+
+- [#418](https://github.com/shahen94/react-native-video-processing/pull/418) [`24f3aca`](https://github.com/shahen94/react-native-video-processing/commit/24f3acaa5bf6e61f6a8c7f6efeff19cb7a04a821) Thanks [@shahen94](https://github.com/shahen94)! - Android thumbnails are now read at full 8-bit colour on Android 9 and later. They were decoded as 16-bit RGB565, which banded gradients and shifted colours by up to 8 levels.
+
 ## 3.0.0-beta.1
 
 ### Patch Changes
