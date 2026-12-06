@@ -17,4 +17,7 @@ const config = withMetroConfig(getDefaultConfig(__dirname), {
   conditions: ['react-native-video-processing-source'],
 });
 
+// LUT fixtures are .cube files loaded with require(), like the video fixtures.
+config.resolver.assetExts.push('cube');
+
 module.exports = config;
