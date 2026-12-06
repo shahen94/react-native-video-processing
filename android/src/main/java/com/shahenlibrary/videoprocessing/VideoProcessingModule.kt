@@ -111,7 +111,7 @@ class VideoProcessingModule(reactContext: ReactApplicationContext) :
     maxHeight = options.takeIf { it.hasKey("maxHeight") }?.getInt("maxHeight"),
     format = if (options.getString("format") == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
     quality = if (options.hasKey("quality")) options.getDouble("quality") else 0.8,
-    colorMatrix = options.colorMatrix(),
+    effects = options.frameEffects(),
   )
 
   private fun VideoMetadata.toWritableMap(source: String): WritableMap =
