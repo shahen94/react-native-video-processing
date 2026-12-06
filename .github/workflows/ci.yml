@@ -51,7 +51,7 @@ jobs:
         run: pnpm shaders
 
       - name: Check generated shaders are committed
-        run: git diff --exit-code -- example/src/shaders/generated
+        run: git diff --exit-code -- src/effects/generated example/src/shaders/generated
 
 
   build-library:
