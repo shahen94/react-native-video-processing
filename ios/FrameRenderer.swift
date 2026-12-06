@@ -6,14 +6,12 @@ import CoreImage
 final class FrameRenderer {
   private let context = CIContext.unmanaged()
   private let outputSize: CGSize
-  private let colorMatrix: ColorMatrix?
-  private let shaders: [ShaderEffect]
+  private let effects: [FrameEffect]
   private let background: CIImage
 
-  init(width: Int, height: Int, colorMatrix: ColorMatrix?, shaders: [ShaderEffect]) {
+  init(width: Int, height: Int, effects: [FrameEffect]) {
     outputSize = CGSize(width: width, height: height)
-    self.colorMatrix = colorMatrix
-    self.shaders = shaders
+    self.effects = effects
     background = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: outputSize))
   }
 
@@ -35,12 +33,7 @@ final class FrameRenderer {
       image = image.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
     }
 
-    if let colorMatrix {
-      image = colorMatrix.apply(to: image)
-    }
-    for shader in shaders {
-      image = try ShaderKernel.apply(shader, to: image, time: time.seconds)
-    }
+    image = try effects.apply(to: image, time: time.seconds)
 
     image = fit(image)
     context.render(
