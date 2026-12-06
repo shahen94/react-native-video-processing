@@ -1,7 +1,9 @@
 import { invalidOptions } from './errors';
+import { filterMatrix } from './filters';
 import { resolveSource } from './source';
 import type {
   CropRect,
+  Filter,
   OutputOptions,
   Segment,
   ThumbnailOptions,
@@ -41,13 +43,17 @@ export function toNativeOutput(options: OutputOptions = {}): NativeOutput {
   if (options.removeAudio) {
     output.removeAudio = true;
   }
+  const colorMatrix = toColorMatrix(options.filters);
+  if (colorMatrix) {
+    output.colorMatrix = colorMatrix;
+  }
   return output;
 }
 
 export function toNativeThumbnailOptions(
   options: ThumbnailOptions = {}
-): ThumbnailOptions {
-  const native: ThumbnailOptions = { format: options.format ?? 'jpeg' };
+): NativeThumbnailOptions {
+  const native: NativeThumbnailOptions = { format: options.format ?? 'jpeg' };
 
   if (native.format !== 'jpeg' && native.format !== 'png') {
     throw invalidOptions(`format must be 'jpeg' or 'png'`);
@@ -65,6 +71,10 @@ export function toNativeThumbnailOptions(
     throw invalidOptions('quality must be between 0 and 1');
   }
   native.quality = quality;
+  const colorMatrix = toColorMatrix(options.filters);
+  if (colorMatrix) {
+    native.colorMatrix = colorMatrix;
+  }
   return native;
 }
 
@@ -100,6 +110,16 @@ export function evenlySpacedTimes(
     { length: count },
     (_, i) => startTime + bucket * (i + 0.5)
   );
+}
+
+function toColorMatrix(filters: Filter[] | undefined): number[] | undefined {
+  if (filters === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(filters)) {
+    throw invalidOptions('filters must be an array');
+  }
+  return filters.length > 0 ? filterMatrix(filters) : undefined;
 }
 
 function toNativeTimeRange(range: TimeRange, label: string): TimeRange {
@@ -165,4 +185,10 @@ export type NativeOutput = {
   height?: number;
   bitrate?: number;
   removeAudio?: boolean;
+  /** 4x5 row-major; see filterMatrix. */
+  colorMatrix?: number[];
+};
+
+export type NativeThumbnailOptions = Omit<ThumbnailOptions, 'filters'> & {
+  colorMatrix?: number[];
 };

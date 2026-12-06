@@ -101,6 +101,33 @@ Crop rectangles are in display pixels with a top-left origin, so a portrait phon
 
 Reversed segments are silent. `boomerang` output is silent.
 
+#### Filters
+
+Colour filters go in `filters`, on any processing call and on thumbnails, so a filter picker can show previews that match the export:
+
+```ts
+import { compress, getThumbnail, presets } from 'react-native-video-processing';
+
+await compress(source, {
+  filters: [
+    { type: 'saturation', amount: -0.3 },
+    { type: 'contrast', amount: 0.2 },
+  ],
+});
+
+await compress(source, { filters: presets.vintage });
+
+const preview = await getThumbnail(source, 1, { filters: presets.noir });
+```
+
+| Filter | Options | Neutral value |
+|---|---|---|
+| `brightness`, `contrast`, `saturation` | `amount` from -1 to 1 | 0 |
+| `hue` | `degrees` | 0 |
+| `grayscale`, `sepia`, `invert` | `amount` from 0 to 1, default 1 | 0 |
+
+The filters behave like CSS `filter()` functions and apply in order, after cropping. They're combined into a single colour matrix, so a long list costs no more than one filter. `presets` has `vintage`, `noir`, `fade`, `vivid` and `warm`, which are plain filter lists you can extend. `filterMatrix(filters)` returns the combined 4×5 matrix, for showing the same look elsewhere in your UI.
+
 #### Errors
 
 Rejections carry a `code`:
