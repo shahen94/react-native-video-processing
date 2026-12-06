@@ -42,7 +42,7 @@ public final class VideoProcessingImpl: NSObject {
       return try await ThumbnailGenerator.generate(
         metadata,
         times: times.map(\.doubleValue),
-        options: ThumbnailOptions(options)
+        options: try ThumbnailOptions(options)
       )
     }
   }
