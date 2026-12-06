@@ -10,7 +10,6 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
-import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 
 /** One translated effect shader from JS (`toNativeShader`): GLSL ES 1.00 source plus its std140-packed parameters. */
@@ -22,14 +21,7 @@ class ShaderEffect(val id: String, private val glsl: String, private val params:
   companion object {
     private const val FORMAT_VERSION = 1
 
-    fun list(array: ReadableArray?): List<ShaderEffect> =
-      (0 until (array?.size() ?: 0)).map { index ->
-        val label = "shaders[$index]"
-        val map = array?.getMap(index) ?: throw VideoProcessingError.invalidOptions("$label is missing")
-        parse(map, label)
-      }
-
-    private fun parse(map: ReadableMap, label: String): ShaderEffect {
+    fun parse(map: ReadableMap, label: String): ShaderEffect {
       val format = if (map.hasKey("formatVersion")) map.getInt("formatVersion") else null
       if (format != FORMAT_VERSION) {
         throw VideoProcessingError.invalidOptions(

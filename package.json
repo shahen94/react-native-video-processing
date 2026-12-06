@@ -40,7 +40,7 @@
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
-    "shaders": "node scripts/build-shaders.mjs example/src/shaders example/src/shaders/generated",
+    "shaders": "node scripts/build-shaders.mjs src/effects/shaders src/effects/generated && node scripts/build-shaders.mjs example/src/shaders example/src/shaders/generated",
     "changeset": "changeset"
   },
   "keywords": [

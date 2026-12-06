@@ -7,14 +7,14 @@ struct ThumbnailOptions {
   let maxHeight: Int?
   let isPNG: Bool
   let quality: Double
-  let colorMatrix: ColorMatrix?
+  let effects: [FrameEffect]
 
-  init(_ dictionary: NSDictionary) {
+  init(_ dictionary: NSDictionary) throws {
     maxWidth = (dictionary["maxWidth"] as? NSNumber)?.intValue
     maxHeight = (dictionary["maxHeight"] as? NSNumber)?.intValue
     isPNG = dictionary["format"] as? String == "png"
     quality = (dictionary["quality"] as? NSNumber)?.doubleValue ?? 0.8
-    colorMatrix = ColorMatrix(dictionary["colorMatrix"])
+    effects = try FrameEffect.list(dictionary["effects"])
   }
 }
 
@@ -30,12 +30,13 @@ enum ThumbnailGenerator {
     let lastFrameTime = lastFrameSeconds(metadata)
     var thumbnails: [[String: Any]] = []
 
-    let context = options.colorMatrix.map { _ in CIContext.unmanaged() }
+    let context = options.effects.isEmpty ? nil : CIContext.unmanaged()
 
     for time in times {
-      var image = try await frame(generator, at: min(time, lastFrameTime))
-      if let colorMatrix = options.colorMatrix, let context {
-        image = try filtered(image, with: colorMatrix, in: context)
+      let frameTime = min(time, lastFrameTime)
+      var image = try await frame(generator, at: frameTime)
+      if let context {
+        image = try filtered(image, with: options.effects, at: frameTime, in: context)
       }
       let uiImage = UIImage(cgImage: image)
       guard let data = options.isPNG ? uiImage.pngData() : uiImage.jpegData(compressionQuality: options.quality) else {
@@ -53,10 +54,11 @@ enum ThumbnailGenerator {
     return thumbnails
   }
 
-  private static func filtered(_ image: CGImage, with colorMatrix: ColorMatrix, in context: CIContext) throws -> CGImage {
+  private static func filtered(_ image: CGImage, with effects: [FrameEffect], at time: Double, in context: CIContext) throws -> CGImage {
     let input = CIImage(cgImage: image)
     let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-    guard let output = context.createCGImage(colorMatrix.apply(to: input), from: input.extent, format: .RGBA8, colorSpace: colorSpace) else {
+    let filteredImage = try effects.apply(to: input, time: time)
+    guard let output = context.createCGImage(filteredImage, from: input.extent, format: .RGBA8, colorSpace: colorSpace) else {
       throw VideoProcessingError.processing("Could not apply filters to the thumbnail")
     }
     return output

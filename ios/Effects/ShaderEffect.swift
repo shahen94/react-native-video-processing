@@ -8,14 +8,7 @@ struct ShaderEffect {
   let msl: String
   let params: [Float]
 
-  static func list(_ value: Any?) throws -> [ShaderEffect] {
-    guard let entries = value as? [NSDictionary] else {
-      return []
-    }
-    return try entries.enumerated().map { index, entry in try ShaderEffect(entry, label: "shaders[\(index)]") }
-  }
-
-  private init(_ dictionary: NSDictionary, label: String) throws {
+  init(_ dictionary: NSDictionary, label: String) throws {
     let format = (dictionary["formatVersion"] as? NSNumber)?.intValue
     guard format == Self.formatVersion else {
       throw VideoProcessingError.invalidOptions(

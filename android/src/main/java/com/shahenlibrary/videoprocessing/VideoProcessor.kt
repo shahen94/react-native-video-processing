@@ -115,14 +115,13 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
 
   private fun frameEffects(segment: PlannedSegment, plan: ProcessPlan): List<Effect> {
     val crop = segment.request.crop?.let { toNdcCrop(it, segment.metadata.width, segment.metadata.height) }
-    val colorMatrix = plan.colorMatrix?.let(::ColorMatrixEffect)
-    return listOfNotNull(crop, colorMatrix) + plan.shaders + presentation(plan)
+    return listOfNotNull(crop) + plan.effects + presentation(plan)
   }
 
   /** Effects are defined for SDR values, so HDR input is tone-mapped first when any are used. */
   private fun composition(sequence: EditedMediaItemSequence, plan: ProcessPlan): Composition =
     Composition.Builder(sequence)
-      .apply { if (plan.hasEffects) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+      .apply { if (plan.effects.isNotEmpty()) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
       .build()
 
   private fun presentation(plan: ProcessPlan): Presentation =

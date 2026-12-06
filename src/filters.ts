@@ -1,4 +1,7 @@
 import { invalidOptions } from './errors';
+import grainShader from './effects/generated/grain';
+import vignetteShader from './effects/generated/vignette';
+import { toNativeShader, type NativeShader } from './effects/shaderModule';
 import type { Filter } from './types';
 
 /** Ready-made looks. They are plain filter lists, so they can be extended or combined. */
@@ -33,14 +36,68 @@ const IDENTITY: Affine = [
 ];
 
 /**
- * Combines filters, in order, into one colour matrix: 4 rows (R, G, B, A) of
- * 5 numbers, row-major, where the fifth number is an offset in 0–1 units.
- * Values are gamma-encoded RGB, as stored in the video, like CSS filters.
+ * Combines colour filters, in order, into one colour matrix: 4 rows (R, G, B,
+ * A) of 5 numbers, row-major, where the fifth number is an offset in 0–1
+ * units. Values are gamma-encoded RGB, as stored in the video, like CSS
+ * filters. Vignette and grain aren't colour filters and are rejected.
  */
 export function filterMatrix(filters: Filter[]): number[] {
-  const affine = filters
-    .map((filter, index) => filterAffine(filter, `filters[${index}]`))
-    .reduce(compose, IDENTITY);
+  return toMatrix(
+    filters
+      .map((filter, index) => filterAffine(filter, `filters[${index}]`))
+      .reduce(compose, IDENTITY)
+  );
+}
+
+/**
+ * The stages native code runs, in order. Each run of adjacent colour filters
+ * becomes one matrix, so a long colour preset still costs a single pass.
+ */
+export function toNativeEffects(filters: Filter[]): NativeEffect[] {
+  const effects: NativeEffect[] = [];
+  let colours: Affine | undefined;
+  filters.forEach((filter, index) => {
+    const label = `filters[${index}]`;
+    const shader = shaderStage(filter, label);
+    if (!shader) {
+      colours = compose(colours ?? IDENTITY, filterAffine(filter, label));
+      return;
+    }
+    if (colours) {
+      effects.push({ type: 'colorMatrix', matrix: toMatrix(colours) });
+      colours = undefined;
+    }
+    effects.push(shader);
+  });
+  if (colours) {
+    effects.push({ type: 'colorMatrix', matrix: toMatrix(colours) });
+  }
+  return effects;
+}
+
+function shaderStage(filter: Filter, label: string): NativeEffect | undefined {
+  switch (filter.type) {
+    case 'vignette':
+      return {
+        type: 'shader',
+        ...toNativeShader(vignetteShader, {
+          uAmount: unitInterval(filter.amount, `${label}.amount`),
+          uRadius: unitInterval(filter.radius ?? 0.5, `${label}.radius`),
+        }),
+      };
+    case 'grain':
+      return {
+        type: 'shader',
+        ...toNativeShader(grainShader, {
+          uAmount: unitInterval(filter.amount, `${label}.amount`),
+        }),
+      };
+    default:
+      return undefined;
+  }
+}
+
+function toMatrix(affine: Affine): number[] {
   return [
     ...affine[0].slice(0, 3),
     0,
@@ -75,9 +132,14 @@ function filterAffine(filter: Filter, label: string): Affine {
       return sepia(strength(filter.amount, label));
     case 'invert':
       return invert(strength(filter.amount, label));
+    case 'vignette':
+    case 'grain':
+      throw invalidOptions(
+        `${label} (${filter.type}) is not a colour filter, so it has no matrix`
+      );
     default:
       throw invalidOptions(
-        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia or invert`
+        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia, invert, vignette or grain`
       );
   }
 }
@@ -171,11 +233,15 @@ function adjustment(amount: number, label: string): number {
 }
 
 function strength(amount: number | undefined, label: string): number {
-  const value = finite(amount ?? 1, `${label}.amount`);
-  if (value < 0 || value > 1) {
-    throw invalidOptions(`${label}.amount must be between 0 and 1`);
+  return unitInterval(amount ?? 1, `${label}.amount`);
+}
+
+function unitInterval(value: number, name: string): number {
+  const number = finite(value, name);
+  if (number < 0 || number > 1) {
+    throw invalidOptions(`${name} must be between 0 and 1`);
   }
-  return value;
+  return number;
 }
 
 function finite(value: number, name: string): number {
@@ -188,6 +254,11 @@ function finite(value: number, name: string): number {
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
+
+export type NativeEffect =
+  /** 4x5 row-major; see filterMatrix. */
+  | { type: 'colorMatrix'; matrix: number[] }
+  | ({ type: 'shader' } & NativeShader);
 
 /** Three rows (R, G, B) of [r, g, b, offset]. */
 type Affine = [AffineRow, AffineRow, AffineRow];
