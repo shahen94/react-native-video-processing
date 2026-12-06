@@ -7,15 +7,18 @@ final class FrameRenderer {
   private let context = CIContext.unmanaged()
   private let outputSize: CGSize
   private let colorMatrix: ColorMatrix?
+  private let shaders: [ShaderEffect]
   private let background: CIImage
 
-  init(width: Int, height: Int, colorMatrix: ColorMatrix?) {
+  init(width: Int, height: Int, colorMatrix: ColorMatrix?, shaders: [ShaderEffect]) {
     outputSize = CGSize(width: width, height: height)
     self.colorMatrix = colorMatrix
+    self.shaders = shaders
     background = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: outputSize))
   }
 
-  func render(_ source: CVPixelBuffer, segment: PlannedSegment, into destination: CVPixelBuffer) {
+  /// `time` is the frame's position in the output, which animated shaders read as `uTime`.
+  func render(_ source: CVPixelBuffer, segment: PlannedSegment, time: CMTime, into destination: CVPixelBuffer) throws {
     Self.tagUntaggedSource(source)
     Self.tagAsRec709(destination)
     var image = CIImage(cvPixelBuffer: source).oriented(segment.metadata.orientation)
@@ -34,6 +37,9 @@ final class FrameRenderer {
 
     if let colorMatrix {
       image = colorMatrix.apply(to: image)
+    }
+    for shader in shaders {
+      image = try ShaderKernel.apply(shader, to: image, time: time.seconds)
     }
 
     image = fit(image)
