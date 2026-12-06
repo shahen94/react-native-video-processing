@@ -1,0 +1,4 @@
+{
+  "vignette": { "uAmount": "float", "uRadius": "float" },
+  "grain": { "uAmount": "float" }
+}
