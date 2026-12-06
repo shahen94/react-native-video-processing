@@ -11,6 +11,8 @@ const LOOKS: Look[] = [
   { name: 'original', filters: [] },
   ...Object.entries(presets).map(([name, filters]) => ({ name, filters })),
   { name: 'invert', filters: [{ type: 'invert' }] },
+  { name: 'vignette', filters: [{ type: 'vignette', amount: 0.8 }] },
+  { name: 'grain', filters: [{ type: 'grain', amount: 0.4 }] },
 ];
 
 /** One frame of `source` through each preset, rendered natively by getThumbnail({ filters }). */
