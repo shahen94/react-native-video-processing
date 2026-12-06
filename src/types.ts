@@ -81,7 +81,14 @@ export type Filter =
    */
   | { type: 'vignette'; amount: number; radius?: number }
   /** Animated film grain. `amount` 0–1. */
-  | { type: 'grain'; amount: number };
+  | { type: 'grain'; amount: number }
+  /**
+   * Gaussian blur. `radius` is the standard deviation as a fraction of the
+   * frame's shorter side, from 0 to 0.1.
+   */
+  | { type: 'blur'; radius: number }
+  /** A 3D colour lookup table from a `.cube` file, up to 64 points per side. */
+  | { type: 'lut'; source: VideoSource };
 
 export type Segment = TimeRange & {
   source: VideoSource;
