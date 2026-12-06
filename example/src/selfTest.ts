@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import {
   boomerang,
   compress,
@@ -25,6 +26,8 @@ const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
 const CASE_TIMEOUT_MS = 120_000;
 const COLOUR_TOLERANCE = 8;
+/** Far above the default for 320x240, so chroma quantization doesn't eat into the colour tolerance. */
+const PATCHES_BITRATE = 4_000_000;
 const PATCH_CENTRES = {
   red: [80, 60],
   green: [240, 60],
@@ -288,7 +291,20 @@ export const cases: Case[] = [
       return code;
     },
   },
-  filterCase('no filters keep the source colours', []),
+  {
+    name: 'filters: no filters keep the source colours',
+    run: async ({ isVirtualDevice }) => {
+      const isAndroidEmulator = isVirtualDevice && Platform.OS === 'android';
+      if (isAndroidEmulator) {
+        throw new SkipCase(
+          'Skipped: the Android emulator decodes video to RGB as BT.601 whatever its colour tags say'
+        );
+      }
+      const source = await patchColours(patches);
+      const output = await exportedPatchColours([]);
+      return checkColours(output, source);
+    },
+  },
   filterCase('brightness', [{ type: 'brightness', amount: 0.3 }]),
   filterCase('contrast', [{ type: 'contrast', amount: 0.4 }]),
   filterCase('saturation', [{ type: 'saturation', amount: -0.6 }]),
@@ -364,18 +380,28 @@ function kbps(bitsPerSecond: number): string {
   return `${Math.round(bitsPerSecond / 1000)} kbps`;
 }
 
-/** Exports the patches clip with `filters` and checks every patch against the same matrix in JS. */
+/**
+ * Exports the patches clip with `filters` and checks every patch against the same matrix applied
+ * in JS to an unfiltered export, so colour drift in decoding and encoding cancels out.
+ */
 function filterCase(name: string, filters: Filter[]): Case {
   return {
     name: `filters: ${name}`,
     run: async () => {
-      const source = await patchColours(patches);
-      const output = await patchColours(
-        await compress(patches, { filters, removeAudio: true })
-      );
-      return checkColours(output, expectedColours(source, filters));
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours(filters);
+      return checkColours(output, expectedColours(unfiltered, filters));
     },
   };
+}
+
+async function exportedPatchColours(filters: Filter[]): Promise<PatchColours> {
+  const output = await compress(patches, {
+    filters,
+    removeAudio: true,
+    bitrate: PATCHES_BITRATE,
+  });
+  return patchColours(output);
 }
 
 async function patchColours(
@@ -463,7 +489,8 @@ export type TestEnvironment = {
   /**
    * The iOS Simulator and Android emulator use software encoders that don't
    * hold bitrate targets the way device hardware does, so size checks only
-   * run on real devices.
+   * run on real devices. The Android emulator also ignores colour tags when
+   * decoding, so the colour passthrough check skips it.
    */
   isVirtualDevice: boolean;
 };
