@@ -62,8 +62,9 @@ export type CropRect = {
 };
 
 /**
- * Colour filters with CSS filter semantics. `amount` 0 leaves the video
- * unchanged; adjustments run from -1 to 1, the others from 0 to 1.
+ * Filters applied to every frame. The colour filters follow CSS filter
+ * semantics: `amount` 0 leaves the video unchanged; adjustments run from -1
+ * to 1, the others from 0 to 1.
  */
 export type Filter =
   | { type: 'brightness'; amount: number }
@@ -72,7 +73,15 @@ export type Filter =
   | { type: 'hue'; degrees: number }
   | { type: 'grayscale'; amount?: number }
   | { type: 'sepia'; amount?: number }
-  | { type: 'invert'; amount?: number };
+  | { type: 'invert'; amount?: number }
+  /**
+   * Darkens towards the corners. `amount` 0–1 is how dark the corners get;
+   * `radius` 0–1 (default 0.5) is where the darkening starts, as a fraction
+   * of the way from the centre to the corners.
+   */
+  | { type: 'vignette'; amount: number; radius?: number }
+  /** Animated film grain. `amount` 0–1. */
+  | { type: 'grain'; amount: number };
 
 export type Segment = TimeRange & {
   source: VideoSource;
