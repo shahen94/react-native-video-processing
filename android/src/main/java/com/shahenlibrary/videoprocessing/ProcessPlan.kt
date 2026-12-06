@@ -1,5 +1,8 @@
 package com.shahenlibrary.videoprocessing
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.GlEffect
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.roundToInt
@@ -12,13 +15,13 @@ data class SegmentRequest(
   val reverse: Boolean,
 )
 
+@OptIn(UnstableApi::class)
 data class OutputRequest(
   val width: Int?,
   val height: Int?,
   val bitrate: Int?,
   val removeAudio: Boolean,
-  val colorMatrix: FloatArray?,
-  val shaders: List<ShaderEffect>,
+  val effects: List<GlEffect>,
 )
 
 /** A segment once its source has been probed and its options checked against it. */
@@ -32,18 +35,17 @@ data class PlannedSegment(
   val frameHeight: Int get() = request.crop?.height ?: metadata.height
 }
 
+@OptIn(UnstableApi::class)
 data class ProcessPlan(
   val segments: List<PlannedSegment>,
   val width: Int,
   val height: Int,
   val bitrate: Int,
   val hasAudio: Boolean,
-  val colorMatrix: FloatArray?,
-  val shaders: List<ShaderEffect>,
-) {
-  val hasEffects: Boolean get() = colorMatrix != null || shaders.isNotEmpty()
-}
+  val effects: List<GlEffect>,
+)
 
+@OptIn(UnstableApi::class)
 object ProcessPlanner {
   fun parseSegments(array: ReadableArray): List<SegmentRequest> =
     (0 until array.size()).map { index ->
@@ -70,8 +72,7 @@ object ProcessPlanner {
       height = map.optionalDouble("height")?.roundToInt(),
       bitrate = map.optionalDouble("bitrate")?.roundToInt(),
       removeAudio = map.hasKey("removeAudio") && map.getBoolean("removeAudio"),
-      colorMatrix = map.colorMatrix(),
-      shaders = ShaderEffect.list(if (map.hasKey("shaders")) map.getArray("shaders") else null),
+      effects = map.frameEffects(),
     )
 
   fun plan(segments: List<Pair<SegmentRequest, VideoMetadata>>, output: OutputRequest): ProcessPlan {
@@ -93,8 +94,7 @@ object ProcessPlanner {
         outputHeight = height,
       ),
       hasAudio = hasForwardAudio && !output.removeAudio,
-      colorMatrix = output.colorMatrix,
-      shaders = output.shaders,
+      effects = output.effects,
     )
   }
 
@@ -107,9 +107,4 @@ object ProcessPlanner {
 
   private fun ReadableMap.optionalDouble(key: String): Double? =
     if (hasKey(key) && !isNull(key)) getDouble(key) else null
-}
-
-fun ReadableMap.colorMatrix(): FloatArray? {
-  val values = if (hasKey("colorMatrix") && !isNull("colorMatrix")) getArray("colorMatrix") else null
-  return values?.let { array -> FloatArray(array.size()) { array.getDouble(it).toFloat() } }
 }
