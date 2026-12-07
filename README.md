@@ -311,6 +311,55 @@ This works when every source is a string or `{ uri }`, because `require()`d asse
 
 Frames always go through crop, then filters, then scaling, whatever order you call the methods in.
 
+#### In a component: `useVideoProcessing`
+
+The hook keeps an edit in a component, as an alternative to `ProcessingBuilder`:
+
+```tsx
+import { Button, Text } from 'react-native';
+import {
+  presets,
+  Trimmer,
+  useVideoProcessing,
+  VideoPreview,
+} from 'react-native-video-processing';
+
+function Editor({ source }: { source: string }) {
+  const [video, uri, edit] = useVideoProcessing(source);
+
+  const save = async () => {
+    edit.compress({ width: 720 });
+    await edit.export();
+  };
+
+  return (
+    <>
+      <VideoPreview edit={video} style={{ aspectRatio: 16 / 9 }} loop />
+      <Trimmer
+        source={source}
+        onChange={({ startTime, endTime }) => edit.trim(startTime, endTime)}
+      />
+      <Button title="Noir" onPress={() => edit.filter(presets.noir)} />
+      <Button title="Save" onPress={save} />
+      {uri && <Text>Saved to {uri}</Text>}
+    </>
+  );
+}
+```
+
+- `video` is the current edit, for `VideoPreview`.
+- `uri` is the exported file. It's `null` until `export()` finishes, and again once the edit changes.
+- `edit` has the builder's methods, plus `compress({ width, height, bitrate })` and `reset()`. It stays the same object between renders.
+
+**Calling a method again replaces what it set before**, so you can call it from a slider or a trimmer. That's different from the builder, where a second `trim` narrows the first and `filter` adds to the list:
+
+- `edit.trim` and `edit.crop` always count from the original video.
+- `edit.filter(a, b)` sets all the filters, and `edit.filter()` removes them.
+- `edit.reverse(false)`, `edit.boomerang(false)` and `edit.removeAudio(false)` undo those changes.
+- `edit.append` is the exception: each call adds another clip.
+
+Passing a different `source` starts a new edit.
+
 #### Single-call functions
 
 For one change, these do the same as the builder. They take the output options (`width`, `height`, `bitrate`, `removeAudio`, `filters`) plus `onProgress` and `signal`. `crop`, `reverse` and `boomerang` also take `startTime` and `endTime`.
