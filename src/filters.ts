@@ -1,7 +1,11 @@
 import { invalidOptions } from './errors';
 import grainShader from './effects/generated/grain';
 import vignetteShader from './effects/generated/vignette';
-import { toNativeShader, type NativeShader } from './effects/shaderModule';
+import {
+  toNativeShader,
+  type NativeShader,
+  type ShaderModule,
+} from './effects/shaderModule';
 import { resolveSource } from './source';
 import type { Filter, VideoSource } from './types';
 
@@ -42,7 +46,7 @@ const IDENTITY: Affine = [
  * Combines colour filters, in order, into one colour matrix: 4 rows (R, G, B,
  * A) of 5 numbers, row-major, where the fifth number is an offset in 0–1
  * units. Values are gamma-encoded RGB, as stored in the video, like CSS
- * filters. Vignette, grain, blur and LUTs have no matrix and are rejected.
+ * filters. Vignette, grain, blur, LUTs and shaders have no matrix and are rejected.
  */
 export function filterMatrix(filters: Filter[]): number[] {
   return toMatrix(
@@ -107,6 +111,11 @@ function passStage(
     }
     case 'lut':
       return { type: 'lut', source: lutSource(filter.source, label) };
+    case 'shader':
+      return {
+        type: 'shader',
+        ...toNativeShader(shaderModule(filter.shader, label), filter.params),
+      };
     default:
       return undefined;
   }
@@ -128,6 +137,18 @@ function lutSource(source: VideoSource, label: string): string {
       `${label}.source must be a .cube file URI, path or asset`
     );
   }
+}
+
+/** Without the Metro setup, importing a `.frag` file gives something other than a compiled shader. */
+function shaderModule(shader: ShaderModule, label: string): ShaderModule {
+  const isCompiled =
+    typeof shader?.glsl === 'string' && typeof shader.msl === 'string';
+  if (!isCompiled) {
+    throw invalidOptions(
+      `${label}.shader must be imported from a .frag file, with withShaders in metro.config.js`
+    );
+  }
+  return shader;
 }
 
 function toMatrix(affine: Affine): number[] {
@@ -169,12 +190,13 @@ function filterAffine(filter: Filter, label: string): Affine {
     case 'grain':
     case 'blur':
     case 'lut':
+    case 'shader':
       throw invalidOptions(
         `${label} (${filter.type}) is not a colour filter, so it has no matrix`
       );
     default:
       throw invalidOptions(
-        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia, invert, vignette, grain, blur or lut`
+        `${label}.type must be one of brightness, contrast, saturation, hue, grayscale, sepia, invert, vignette, grain, blur, lut or shader`
       );
   }
 }
