@@ -87,7 +87,7 @@ export type Filter =
    * frame's shorter side, from 0 to 0.1.
    */
   | { type: 'blur'; radius: number }
-  /** A 3D colour lookup table from a `.cube` file, up to 64 points per side. */
+  /** A 3D colour lookup table from a `.cube` file, up to 65 points per side. */
   | { type: 'lut'; source: VideoSource };
 
 export type Segment = TimeRange & {
