@@ -1,3 +1,5 @@
+import type { ShaderModule, ShaderParams } from './effects/shaderModule';
+
 /**
  * A local file URI/path, a remote http(s) URL (downloaded before processing),
  * an Android `content://` URI, an object with a `uri`, or a `require()`d asset.
@@ -62,8 +64,9 @@ export type CropRect = {
 };
 
 /**
- * Colour filters with CSS filter semantics. `amount` 0 leaves the video
- * unchanged; adjustments run from -1 to 1, the others from 0 to 1.
+ * Filters applied to every frame. The colour filters follow CSS filter
+ * semantics: `amount` 0 leaves the video unchanged; adjustments run from -1
+ * to 1, the others from 0 to 1.
  */
 export type Filter =
   | { type: 'brightness'; amount: number }
@@ -72,7 +75,27 @@ export type Filter =
   | { type: 'hue'; degrees: number }
   | { type: 'grayscale'; amount?: number }
   | { type: 'sepia'; amount?: number }
-  | { type: 'invert'; amount?: number };
+  | { type: 'invert'; amount?: number }
+  /**
+   * Darkens towards the corners. `amount` 0–1 is how dark the corners get;
+   * `radius` 0–1 (default 0.5) is where the darkening starts, as a fraction
+   * of the way from the centre to the corners.
+   */
+  | { type: 'vignette'; amount: number; radius?: number }
+  /** Animated film grain. `amount` 0–1. */
+  | { type: 'grain'; amount: number }
+  /**
+   * Gaussian blur. `radius` is the standard deviation as a fraction of the
+   * frame's shorter side, from 0 to 0.1.
+   */
+  | { type: 'blur'; radius: number }
+  /** A 3D colour lookup table from a `.cube` file, up to 65 points per side. */
+  | { type: 'lut'; source: VideoSource }
+  /**
+   * Your own effect, imported from a `.frag` file. `params` needs a value for
+   * every `uniform` the shader declares.
+   */
+  | { type: 'shader'; shader: ShaderModule; params?: ShaderParams };
 
 export type Segment = TimeRange & {
   source: VideoSource;

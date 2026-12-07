@@ -32,10 +32,11 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
     output: OutputRequest,
     onProgress: (Double) -> Unit,
   ): File {
-    val probed = withContext(Dispatchers.IO) {
-      segments.map { it to MediaProbe.read(context, sourceResolver.resolve(it.source)) }
+    val (probed, effects) = withContext(Dispatchers.IO) {
+      segments.map { it to MediaProbe.read(context, sourceResolver.resolve(it.source)) } to
+        output.effects.withLutsLoaded(context, sourceResolver)
     }
-    val plan = ProcessPlanner.plan(probed, output)
+    val plan = ProcessPlanner.plan(probed, output.copy(effects = effects))
     val workDirectory = File(context.cacheDir, "rnvp-work/${UUID.randomUUID()}").apply { mkdirs() }
     val outputFile = File(outputDirectory, "${UUID.randomUUID()}.mp4")
     val stageCount = plan.segments.count { it.request.reverse } + 1
@@ -115,14 +116,13 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
 
   private fun frameEffects(segment: PlannedSegment, plan: ProcessPlan): List<Effect> {
     val crop = segment.request.crop?.let { toNdcCrop(it, segment.metadata.width, segment.metadata.height) }
-    val colorMatrix = plan.colorMatrix?.let(::ColorMatrixEffect)
-    return listOfNotNull(crop, colorMatrix, presentation(plan))
+    return listOfNotNull(crop) + plan.effects.glEffects(segment.frameWidth, segment.frameHeight) + presentation(plan)
   }
 
-  /** The colour matrix is defined for SDR values, so HDR input is tone-mapped first when it's used. */
+  /** Effects are defined for SDR values, so HDR input is tone-mapped first when any are used. */
   private fun composition(sequence: EditedMediaItemSequence, plan: ProcessPlan): Composition =
     Composition.Builder(sequence)
-      .apply { if (plan.colorMatrix != null) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+      .apply { if (plan.effects.isNotEmpty()) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
       .build()
 
   private fun presentation(plan: ProcessPlan): Presentation =

@@ -39,11 +39,12 @@ class VideoProcessingModule(reactContext: ReactApplicationContext) :
   override fun getThumbnails(source: String, times: ReadableArray, options: ReadableMap, promise: Promise) {
     settle(promise) {
       val thumbnails = withContext(Dispatchers.IO) {
+        val thumbnailOptions = parseThumbnailOptions(options)
         ThumbnailGenerator.generate(
           reactApplicationContext,
           sourceResolver.resolve(source),
           (0 until times.size()).map(times::getDouble),
-          parseThumbnailOptions(options),
+          thumbnailOptions.copy(effects = thumbnailOptions.effects.withLutsLoaded(reactApplicationContext, sourceResolver)),
         )
       }
       Arguments.createArray().apply {
@@ -111,7 +112,7 @@ class VideoProcessingModule(reactContext: ReactApplicationContext) :
     maxHeight = options.takeIf { it.hasKey("maxHeight") }?.getInt("maxHeight"),
     format = if (options.getString("format") == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
     quality = if (options.hasKey("quality")) options.getDouble("quality") else 0.8,
-    colorMatrix = options.colorMatrix(),
+    effects = options.effectStages(),
   )
 
   private fun VideoMetadata.toWritableMap(source: String): WritableMap =

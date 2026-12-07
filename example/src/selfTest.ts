@@ -16,17 +16,49 @@ import {
   type VideoInfo,
   type VideoSource,
 } from 'react-native-video-processing';
-import { averageColour, readPng, type Rgb } from './pixels';
+import NativeVideoProcessing from '../../src/NativeVideoProcessing';
+import {
+  toNativeShader,
+  type NativeShader,
+} from '../../src/effects/shaderModule';
+import { toNativeOutput, toNativeSegment } from '../../src/validation';
+import {
+  averageColour,
+  luminanceSpread,
+  readPng,
+  SAMPLE_RADIUS,
+  type Png,
+  type Rgb,
+} from './pixels';
+import fillShader from './shaders/fill.frag';
+import flipShader from './shaders/flip.frag';
+import invertShader from './shaders/invert.frag';
+import timeShader from './shaders/time.frag';
+import uvShader from './shaders/uv.frag';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
 const portrait = require('../assets/fixtures/portrait.mp4');
 const silent = require('../assets/fixtures/silent.mp4');
 const patches = require('../assets/fixtures/patches.mp4');
+const rotateLut = require('../assets/fixtures/rotate.cube');
 
 const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
 const CASE_TIMEOUT_MS = 120_000;
 const COLOUR_TOLERANCE = 8;
+/** Grain is noise the encoder can't predict; at the default bitrate it smooths most of it away. */
+const GRAIN_BITRATE = 4_000_000;
+const MIN_GRAIN_SPREAD = 4;
+/** Every patch centre is halfway from the frame's centre to a corner. */
+const VIGNETTE: Filter = { type: 'vignette', amount: 0.6, radius: 0 };
+/** σ = 0.04 × the 240 px shorter side of the patches clip. */
+const BLUR: Filter = { type: 'blur', radius: 0.04 };
+const BLUR_SIGMA_PX = 9.6;
+/** The red patch's right and bottom edges, and a point about one σ inside each. */
+const BLUR_SAMPLES = [
+  { point: [150, 60], across: 'green', axis: 'x', edge: 160 },
+  { point: [80, 110], across: 'blue', axis: 'y', edge: 120 },
+] as const;
 const PATCH_CENTRES = {
   red: [80, 60],
   green: [240, 60],
@@ -352,12 +384,217 @@ export const cases: Case[] = [
   filterCase('invert', [{ type: 'invert' }]),
   filterCase('vintage preset', presets.vintage),
   {
+    name: 'filters: vignette darkens towards the corners',
+    run: async () => {
+      // Halfway to the corners, smoothstep(0, 1, 0.5) = 0.5, so the patches are scaled by 1 - 0.6 * 0.5.
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours([VIGNETTE]);
+      const sameShade: Filter[] = [{ type: 'brightness', amount: -0.3 }];
+      return checkColours(output, expectedColours(unfiltered, sameShade));
+    },
+  },
+  {
+    name: 'filters: grain adds noise and keeps the average',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await compress(patches, {
+        filters: [{ type: 'grain', amount: 0.5 }],
+        removeAudio: true,
+        bitrate: GRAIN_BITRATE,
+      });
+      const png = await readPng(
+        (await getThumbnail(output, 1, { format: 'png' })).uri
+      );
+      const [x, y] = PATCH_CENTRES.grey;
+      const average = averageColour(png, x, y).map(Math.round);
+      const want = unfiltered.grey.map(Math.round);
+      const isAverageKept = average.every(
+        (value, channel) => Math.abs(value - want[channel]!) <= COLOUR_TOLERANCE
+      );
+      expect(isAverageKept, `grey ${average.join(',')} ≈ ${want.join(',')}`);
+      const spread = luminanceSpread(png, x, y);
+      expect(
+        spread >= MIN_GRAIN_SPREAD,
+        `grey spread ${spread.toFixed(1)} ≥ ${MIN_GRAIN_SPREAD}`
+      );
+      return `grey ${average.join(',')}, spread ${spread.toFixed(1)}`;
+    },
+  },
+  {
+    name: 'filters: blur falls off like a Gaussian of its radius',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const png = await exportedFrame([BLUR]);
+      const report: string[] = [];
+      for (const { point, across, axis, edge } of BLUR_SAMPLES) {
+        const [x, y] = point;
+        const share = edgeShare(axis === 'x' ? x : y, edge, BLUR_SIGMA_PX);
+        const want = unfiltered.red.map(
+          (red, channel) => red + (unfiltered[across][channel]! - red) * share
+        );
+        const got = averageColour(png, x, y).map(Math.round);
+        const isClose = got.every(
+          (value, channel) =>
+            Math.abs(value - want[channel]!) <= COLOUR_TOLERANCE
+        );
+        expect(
+          isClose,
+          `${axis} edge ${got.join(',')} ≈ ${want.map(Math.round).join(',')}`
+        );
+        report.push(`${axis} ${got.join(',')}`);
+      }
+      return report.join('  ');
+    },
+  },
+  {
+    name: 'filters: a LUT maps colours through the .cube file',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours([
+        { type: 'lut', source: rotateLut },
+      ]);
+      const rotated = Object.fromEntries(
+        Object.entries(unfiltered).map(([patch, [r, g, b]]) => [
+          patch,
+          [g, b, r],
+        ])
+      ) as PatchColours;
+      return checkColours(output, rotated);
+    },
+  },
+  {
+    name: 'filters: a missing LUT file rejects with E_SOURCE',
+    run: async () => {
+      const filters: Filter[] = [
+        { type: 'lut', source: 'file:///missing/look.cube' },
+      ];
+      const exportCode = await errorCode(compress(patches, { filters }));
+      expect(exportCode === 'E_SOURCE', `export got ${exportCode}`);
+      const thumbnailCode = await errorCode(
+        getThumbnail(patches, 0, { filters })
+      );
+      expect(thumbnailCode === 'E_SOURCE', `thumbnail got ${thumbnailCode}`);
+      return exportCode;
+    },
+  },
+  {
+    name: 'filters: thumbnails run blur and LUTs like the export',
+    run: async () => {
+      const filters: Filter[] = [{ type: 'lut', source: rotateLut }, BLUR];
+      const preview = await patchColours(patches, filters);
+      const exported = await exportedPatchColours(filters);
+      return checkColours(preview, exported);
+    },
+  },
+  {
+    name: 'filters: thumbnails run shader filters like the export',
+    run: async () => {
+      const preview = await patchColours(patches, [VIGNETTE]);
+      const exported = await exportedPatchColours([VIGNETTE]);
+      return checkColours(preview, exported);
+    },
+  },
+  {
     name: 'filters: thumbnails preview the same colours',
     run: async () => {
       const filters: Filter[] = [{ type: 'invert' }];
       const source = await patchColours(patches);
       const preview = await patchColours(patches, filters);
       return checkColours(preview, expectedColours(source, filters));
+    },
+  },
+  {
+    name: 'shaders: invert matches the JS maths',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours([
+        { type: 'shader', shader: invertShader },
+      ]);
+      return checkColours(
+        output,
+        expectedColours(unfiltered, [{ type: 'invert' }])
+      );
+    },
+  },
+  {
+    name: 'shaders: uv runs from the top left',
+    run: async () => {
+      const output = await exportedPatchColours([
+        { type: 'shader', shader: uvShader },
+      ]);
+      return checkColours(output, {
+        red: [64, 64, 0],
+        green: [191, 64, 0],
+        blue: [64, 191, 0],
+        grey: [191, 191, 0],
+      });
+    },
+  },
+  {
+    name: 'shaders: parameters reach the shader',
+    run: async () => {
+      const output = await exportedPatchColours([
+        {
+          type: 'shader',
+          shader: fillShader,
+          params: { uColour: [0.2, 0.4, 0.6], uStrength: 0.5 },
+        },
+      ]);
+      const fill: Rgb = [25.5, 51, 76.5];
+      return checkColours(output, {
+        red: fill,
+        green: fill,
+        blue: fill,
+        grey: fill,
+      });
+    },
+  },
+  {
+    name: 'shaders: texture() reads the frame the right way up',
+    run: async () => {
+      const filters: Filter[] = [{ type: 'shader', shader: flipShader }];
+      const unfiltered = await exportedPatchColours([]);
+      const exported = await exportedPatchColours(filters);
+      checkColours(exported, {
+        red: unfiltered.blue,
+        green: unfiltered.grey,
+        blue: unfiltered.red,
+        grey: unfiltered.green,
+      });
+      return checkColours(await patchColours(patches, filters), exported);
+    },
+  },
+  {
+    name: 'shaders: uTime is the output time',
+    run: async () => {
+      const { uri: output } = await compress(patches, {
+        filters: [{ type: 'shader', shader: timeShader }],
+      });
+      const report: string[] = [];
+      for (const seconds of [0.5, 1.5]) {
+        const colours = await patchColours(output, undefined, seconds);
+        const red = (seconds / 2) * 255;
+        checkColours(colours, {
+          red: [red, 0, 0],
+          green: [red, 0, 0],
+          blue: [red, 0, 0],
+          grey: [red, 0, 0],
+        });
+        report.push(`${seconds}s red ${Math.round(colours.red[0])}`);
+      }
+      return report.join(', ');
+    },
+  },
+  {
+    name: 'shaders: native code rejects an unknown format',
+    run: async () => {
+      const shader = { ...toNativeShader(invertShader), formatVersion: 2 };
+      const code = await exportWithShaders(patches, [shader]).then(
+        () => 'resolved',
+        (error) => error.code
+      );
+      expect(code === 'E_INVALID_OPTIONS', `got ${code}`);
+      return code;
     },
   },
 ];
@@ -433,15 +670,77 @@ function filterCase(name: string, filters: Filter[]): Case {
   };
 }
 
+/** Shaders aren't public API yet, so these cases call the native module directly. */
+async function exportWithShaders(
+  source: VideoSource,
+  shaders: NativeShader[]
+): Promise<string> {
+  const effects = shaders.map((shader) => ({ type: 'shader', ...shader }));
+  const output = { ...toNativeOutput({ removeAudio: true }), effects };
+  const segment = toNativeSegment({ source }, 0);
+  const { uri } = await NativeVideoProcessing.process(
+    `selftest-shaders-${Date.now()}`,
+    [segment],
+    output
+  );
+  return uri;
+}
+
 async function exportedPatchColours(filters: Filter[]): Promise<PatchColours> {
   return patchColours(await compress(patches, { filters, removeAudio: true }));
 }
 
+async function exportedFrame(filters: Filter[]): Promise<Png> {
+  const output = await compress(patches, { filters, removeAudio: true });
+  return readPng((await getThumbnail(output, 1, { format: 'png' })).uri);
+}
+
+/**
+ * The share of the colour across `edge` that a Gaussian blur mixes into the
+ * pixels averageColour samples around `centre`, each pixel's centre being at
+ * its index + 0.5.
+ */
+function edgeShare(centre: number, edge: number, sigma: number): number {
+  const offsets = Array.from(
+    { length: 2 * SAMPLE_RADIUS + 1 },
+    (_, i) => i - SAMPLE_RADIUS
+  );
+  const shares = offsets.map((offset) =>
+    normalCdf((centre + offset + 0.5 - edge) / sigma)
+  );
+  return shares.reduce((sum, share) => sum + share, 0) / shares.length;
+}
+
+/** Abramowitz and Stegun 7.1.26: within 1.5e-7, far below one colour level. */
+function normalCdf(z: number): number {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const polynomial =
+    t *
+    (0.254829592 +
+      t *
+        (-0.284496736 +
+          t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - polynomial * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+function errorCode(promise: Promise<unknown>): Promise<string> {
+  return promise.then(
+    () => 'resolved',
+    (error) => error.code
+  );
+}
+
 async function patchColours(
   source: VideoSource,
-  filters?: Filter[]
+  filters?: Filter[],
+  seconds = 1
 ): Promise<PatchColours> {
-  const thumbnail = await getThumbnail(source, 1, { format: 'png', filters });
+  const thumbnail = await getThumbnail(source, seconds, {
+    format: 'png',
+    filters,
+  });
   const png = await readPng(thumbnail.uri);
   const entries = Object.entries(PATCH_CENTRES).map(([patch, [x, y]]) => [
     patch,

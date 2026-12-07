@@ -1,6 +1,6 @@
 import { decode } from 'fast-png';
 
-const SAMPLE_RADIUS = 4;
+export const SAMPLE_RADIUS = 4;
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -39,6 +39,23 @@ export function averageColour(png: Png, x: number, y: number): Rgb {
     }
   }
   return [red / count, green / count, blue / count];
+}
+
+/** Standard deviation of the mean of R, G and B over the same square averageColour samples. */
+export function luminanceSpread(png: Png, x: number, y: number): number {
+  const values: number[] = [];
+  for (let dy = -SAMPLE_RADIUS; dy <= SAMPLE_RADIUS; dy++) {
+    for (let dx = -SAMPLE_RADIUS; dx <= SAMPLE_RADIUS; dx++) {
+      const offset = ((y + dy) * png.width + (x + dx)) * png.channels;
+      values.push(
+        (png.data[offset]! + png.data[offset + 1]! + png.data[offset + 2]!) / 3
+      );
+    }
+  }
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const variance =
+    values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+  return Math.sqrt(variance);
 }
 
 function base64ToBytes(base64: string): Uint8Array {

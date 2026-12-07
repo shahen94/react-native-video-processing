@@ -1,5 +1,5 @@
 import { invalidOptions } from './errors';
-import { filterMatrix } from './filters';
+import { toNativeEffects, type NativeEffect } from './filters';
 import { resolveSource } from './source';
 import type {
   CropRect,
@@ -43,9 +43,9 @@ export function toNativeOutput(options: OutputOptions = {}): NativeOutput {
   if (options.removeAudio) {
     output.removeAudio = true;
   }
-  const colorMatrix = toColorMatrix(options.filters);
-  if (colorMatrix) {
-    output.colorMatrix = colorMatrix;
+  const effects = toEffects(options.filters);
+  if (effects) {
+    output.effects = effects;
   }
   return output;
 }
@@ -71,9 +71,9 @@ export function toNativeThumbnailOptions(
     throw invalidOptions('quality must be between 0 and 1');
   }
   native.quality = quality;
-  const colorMatrix = toColorMatrix(options.filters);
-  if (colorMatrix) {
-    native.colorMatrix = colorMatrix;
+  const effects = toEffects(options.filters);
+  if (effects) {
+    native.effects = effects;
   }
   return native;
 }
@@ -112,14 +112,14 @@ export function evenlySpacedTimes(
   );
 }
 
-function toColorMatrix(filters: Filter[] | undefined): number[] | undefined {
+function toEffects(filters: Filter[] | undefined): NativeEffect[] | undefined {
   if (filters === undefined) {
     return undefined;
   }
   if (!Array.isArray(filters)) {
     throw invalidOptions('filters must be an array');
   }
-  return filters.length > 0 ? filterMatrix(filters) : undefined;
+  return filters.length > 0 ? toNativeEffects(filters) : undefined;
 }
 
 function toNativeTimeRange(range: TimeRange, label: string): TimeRange {
@@ -185,10 +185,10 @@ export type NativeOutput = {
   height?: number;
   bitrate?: number;
   removeAudio?: boolean;
-  /** 4x5 row-major; see filterMatrix. */
-  colorMatrix?: number[];
+  /** Filters as ordered native stages; see toNativeEffects. */
+  effects?: NativeEffect[];
 };
 
 export type NativeThumbnailOptions = Omit<ThumbnailOptions, 'filters'> & {
-  colorMatrix?: number[];
+  effects?: NativeEffect[];
 };

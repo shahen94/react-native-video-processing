@@ -24,6 +24,12 @@ export default defineConfig([
     },
   },
   {
-    ignores: ['node_modules/', 'lib/', 'example/dist/'],
+    files: ['shader-compiler/**/*.js'],
+    languageOptions: {
+      globals: { Buffer: 'readonly', WebAssembly: 'readonly' },
+    },
+  },
+  {
+    ignores: ['node_modules/', 'lib/', 'example/dist/', 'shader-compiler/wasm/'],
   },
 ]);

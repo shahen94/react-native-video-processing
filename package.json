@@ -10,6 +10,13 @@
       "types": "./lib/typescript/src/index.d.ts",
       "default": "./lib/module/index.js"
     },
+    "./metro": {
+      "types": "./shader-compiler/metro.d.ts",
+      "default": "./shader-compiler/metro.js"
+    },
+    "./frag": {
+      "types": "./shader-compiler/frag.d.ts"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -18,6 +25,7 @@
     "android",
     "ios",
     "cpp",
+    "shader-compiler",
     "*.podspec",
     "react-native.config.js",
     "!ios/build",
@@ -40,6 +48,7 @@
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
+    "shaders": "node scripts/build-shaders.mjs src/effects/shaders src/effects/generated",
     "changeset": "changeset"
   },
   "keywords": [

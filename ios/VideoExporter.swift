@@ -49,7 +49,7 @@ final class VideoExporter {
 
     let videoSource = VideoFrameSource(
       plan: plan,
-      renderer: FrameRenderer(width: plan.width, height: plan.height, colorMatrix: plan.colorMatrix),
+      renderer: FrameRenderer(width: plan.width, height: plan.height, effects: plan.effects),
       makeBuffer: { try Self.makeBuffer(from: adaptor) },
       isCancelled: { [weak self] in self?.isCancelled ?? true }
     )

@@ -1743,7 +1743,7 @@ PODS:
   - ReactNativeDependencies (0.88.0)
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
-  - VideoProcessing (3.0.0-beta.1):
+  - VideoProcessing (3.0.0-beta.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1766,7 +1766,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - VideoProcessing/Tests (3.0.0-beta.1):
+  - VideoProcessing/Tests (3.0.0-beta.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2146,7 +2146,7 @@ SPEC CHECKSUMS:
   ReactCommon: 145a14b942b19fc2fe38927f261955ada56978aa
   ReactNativeDependencies: d3b7423ba1e52525e42085c8470109abde583d2e
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  VideoProcessing: 38542429e4548f6a147259362e0c57814040c55b
+  VideoProcessing: be80267231a1bcdadbf4610e962084af824e217c
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
 PODFILE CHECKSUM: b75bad0befca237666a5800b7d587be621a3d6a2

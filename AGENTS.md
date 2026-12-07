@@ -10,6 +10,8 @@ src/                 TypeScript API (published source; bob builds it into lib/)
   VideoProcessing.ts         Public functions; every operation becomes process(segments, output)
   validation.ts, source.ts   Option checks and source resolution, done in JS before native
   Trimmer/                   Cross-platform <Trimmer />; maths in trimmerMath.ts
+shader-compiler/     Compiles .frag shaders for both platforms; Metro support for importing them in apps
+  wasm/              glslang and SPIRV-Cross, built by scripts/build-shader-compilers.sh (needs Docker)
 ios/                 Swift implementation behind a thin Obj-C++ Turbo Module (VideoProcessing.mm)
 android/             Kotlin implementation (package com.shahenlibrary.videoprocessing)
 example/             RN 0.88 app that runs a self-test of every API on launch
@@ -29,6 +31,7 @@ pnpm test          # Jest
 pnpm typecheck
 pnpm lint          # --fix to format
 pnpm run prepare   # bob build into lib/
+pnpm shaders       # after editing a .frag in src/effects/shaders; CI fails if the generated files differ
 
 pnpm example ios       # or android; needs Metro: pnpm example start
 cd example/ios && bundle exec pod install   # after native or podspec changes
