@@ -1,3 +1,5 @@
+import type { ShaderModule, ShaderParams } from './effects/shaderModule';
+
 /**
  * A local file URI/path, a remote http(s) URL (downloaded before processing),
  * an Android `content://` URI, an object with a `uri`, or a `require()`d asset.
@@ -88,7 +90,12 @@ export type Filter =
    */
   | { type: 'blur'; radius: number }
   /** A 3D colour lookup table from a `.cube` file, up to 65 points per side. */
-  | { type: 'lut'; source: VideoSource };
+  | { type: 'lut'; source: VideoSource }
+  /**
+   * Your own effect, imported from a `.frag` file. `params` needs a value for
+   * every `uniform` the shader declares.
+   */
+  | { type: 'shader'; shader: ShaderModule; params?: ShaderParams };
 
 export type Segment = TimeRange & {
   source: VideoSource;

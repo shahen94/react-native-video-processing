@@ -1,6 +1,7 @@
 const path = require('path');
 const { getDefaultConfig } = require('@react-native/metro-config');
 const { withMetroConfig } = require('react-native-monorepo-config');
+const { withShaders } = require('../shader-compiler/metro');
 
 const root = path.resolve(__dirname, '..');
 
@@ -20,4 +21,4 @@ const config = withMetroConfig(getDefaultConfig(__dirname), {
 // LUT fixtures are .cube files loaded with require(), like the video fixtures.
 config.resolver.assetExts.push('cube');
 
-module.exports = config;
+module.exports = withShaders(config);

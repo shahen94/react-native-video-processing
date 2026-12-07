@@ -155,8 +155,9 @@ const preview = await getThumbnail(source, 1, { filters: presets.noir });
 | `grain` | `amount` from 0 to 1 | 0 |
 | `blur` | `radius` from 0 to 0.1, as a fraction of the frame's shorter side | 0 |
 | `lut` | `source`: a `.cube` file, as a URI, path or `require()` | none |
+| `shader` | `shader`: an imported `.frag` file; `params`: its values | none |
 
-Filters apply in order, after cropping. The colour filters behave like CSS `filter()` functions, and adjacent ones are combined into a single colour matrix, so a long list costs no more than one filter. `vignette` darkens towards the corners, starting `radius` of the way out from the centre. `grain` adds film grain that changes every frame. `blur` is a Gaussian blur whose standard deviation is `radius` times the frame's shorter side, so it looks the same at any resolution. `lut` maps colours through a 3D lookup table from a `.cube` file (up to 65 points per side, input domain 0–1), as exported by most grading tools. Each of these four costs one GPU pass.
+Filters apply in order, after cropping. The colour filters behave like CSS `filter()` functions, and adjacent ones are combined into a single colour matrix, so a long list costs no more than one filter. `vignette` darkens towards the corners, starting `radius` of the way out from the centre. `grain` adds film grain that changes every frame. `blur` is a Gaussian blur whose standard deviation is `radius` times the frame's shorter side, so it looks the same at any resolution. `lut` maps colours through a 3D lookup table from a `.cube` file (up to 65 points per side, input domain 0–1), as exported by most grading tools. Each of these four costs one GPU pass, and so does each custom shader.
 
 To `require()` a `.cube` file, add the extension to Metro's asset types:
 
@@ -166,6 +167,51 @@ config.resolver.assetExts.push('cube');
 ```
 
 `presets` has `vintage`, `noir`, `fade`, `vivid` and `warm`, which are plain filter lists you can extend. `filterMatrix(filters)` returns the combined 4×5 matrix of a list of colour filters, for showing the same look elsewhere in your UI.
+
+#### Custom shaders
+
+Write your own effect as a GLSL function in a `.frag` file. It's compiled for both platforms while Metro bundles your app, with nothing else to install:
+
+```glsl
+// vhs.frag
+uniform float uAmount;
+
+vec4 effect(sampler2D image, vec2 uv) {
+  float shift = uAmount * 0.01 * sin(uv.y * 200.0 + uTime * 6.0);
+  vec4 colour = sampleImage(image, uv);
+  colour.r = sampleImage(image, uv + vec2(shift, 0.0)).r;
+  colour.b = sampleImage(image, uv - vec2(shift, 0.0)).b;
+  return colour;
+}
+```
+
+```ts
+import vhs from './vhs.frag';
+
+await compress(source, {
+  filters: [{ type: 'shader', shader: vhs, params: { uAmount: 0.6 } }],
+});
+```
+
+Wrap your Metro config, then restart Metro:
+
+```js
+// metro.config.js
+const { withShaders } = require('react-native-video-processing/metro');
+
+module.exports = withShaders(mergeConfig(getDefaultConfig(__dirname), config));
+```
+
+For TypeScript, add `/// <reference types="react-native-video-processing/frag" />` to a `.d.ts` file in your project.
+
+Inside `effect`, `uv` runs from (0, 0) at the top left to (1, 1) at the bottom right, and you can use:
+
+- `sampleImage(image, uv)`: the frame's colour at `uv`, clamped at the edges. `texture` and `texture2D` do the same.
+- `uTime`: seconds since the start of the output. It's approximate in reversed segments.
+- `uResolution` and `uPixel`: the frame's size in pixels, and the size of one pixel in `uv` units.
+- Your own `uniform`s: `float`, `vec2`, `vec3`, `vec4` or `mat4`. Each one needs a value in `params`, which is a number or an array of numbers.
+
+Loops need constant bounds, because Android runs GLSL ES 1.00. Mistakes are reported by Metro with the file, and the line where there is one.
 
 #### Errors
 

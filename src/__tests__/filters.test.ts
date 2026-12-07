@@ -1,8 +1,18 @@
 import { filterMatrix, presets, toNativeEffects } from '../filters';
 import { toNativeOutput, toNativeThumbnailOptions } from '../validation';
+import type { ShaderModule } from '../effects/shaderModule';
 import type { Filter } from '../types';
 
 const IDENTITY = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+
+const CUSTOM: ShaderModule = {
+  id: 'custom-0123456789ab',
+  formatVersion: 1,
+  glsl: 'glsl source',
+  msl: 'msl source',
+  params: [{ name: 'uAmount', type: 'float', offset: 0 }],
+  paramsSize: 16,
+};
 
 function apply(matrix: number[], [r, g, b]: number[]): number[] {
   return [0, 1, 2].map(
@@ -239,6 +249,45 @@ describe('toNativeEffects', () => {
       expect.objectContaining({
         code: 'E_INVALID_OPTIONS',
         message: 'filters[0].source must be a .cube file URI, path or asset',
+      })
+    );
+  });
+
+  it('packs the params of a custom shader', () => {
+    const [effect] = toNativeEffects([
+      { type: 'shader', shader: CUSTOM, params: { uAmount: 0.6 } },
+    ]);
+    expect(effect).toEqual({
+      type: 'shader',
+      id: CUSTOM.id,
+      formatVersion: 1,
+      glsl: CUSTOM.glsl,
+      msl: CUSTOM.msl,
+      params: [0.6, 0, 0, 0],
+    });
+  });
+
+  it.each<[string, Filter, string]>([
+    [
+      'a .frag import that Metro did not compile',
+      { type: 'shader', shader: 7 as unknown as ShaderModule },
+      'filters[0].shader must be imported from a .frag file',
+    ],
+    [
+      'a missing param',
+      { type: 'shader', shader: CUSTOM },
+      'needs a value for uAmount',
+    ],
+    [
+      'a param that is not a number',
+      { type: 'shader', shader: CUSTOM, params: { uAmount: NaN } },
+      'uAmount must be made of finite numbers',
+    ],
+  ])('rejects %s', (_, filter, message) => {
+    expect(() => toNativeEffects([filter])).toThrow(
+      expect.objectContaining({
+        code: 'E_INVALID_OPTIONS',
+        message: expect.stringContaining(message),
       })
     );
   });

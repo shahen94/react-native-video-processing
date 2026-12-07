@@ -10,6 +10,8 @@ src/                 TypeScript API (published source; bob builds it into lib/)
   VideoProcessing.ts         Public functions; every operation becomes process(segments, output)
   validation.ts, source.ts   Option checks and source resolution, done in JS before native
   Trimmer/                   Cross-platform <Trimmer />; maths in trimmerMath.ts
+shader-compiler/     Compiles .frag shaders for both platforms; Metro support for importing them in apps
+  wasm/              glslang and SPIRV-Cross, built by scripts/build-shader-compilers.sh (needs Docker)
 ios/                 Swift implementation behind a thin Obj-C++ Turbo Module (VideoProcessing.mm)
 android/             Kotlin implementation (package com.shahenlibrary.videoprocessing)
 example/             RN 0.88 app that runs a self-test of every API on launch
@@ -19,7 +21,7 @@ example/.maestro/    Maestro flow CI uses to assert the self-test passed
 
 ## Setup and commands
 
-`mise.toml` pins Node, pnpm, JDK 17, Ruby, Maestro, and the shader translators glslang and SPIRV-Cross. Run commands through mise, so the pinned versions win over whatever else is on your `PATH`:
+`mise.toml` pins Node, pnpm, JDK 17, Ruby and Maestro. Run commands through mise, so the pinned versions win over whatever else is on your `PATH`:
 
 ```sh
 mise install
@@ -29,7 +31,7 @@ pnpm test          # Jest
 pnpm typecheck
 pnpm lint          # --fix to format
 pnpm run prepare   # bob build into lib/
-pnpm shaders       # after editing a .frag; CI fails if the generated files differ
+pnpm shaders       # after editing a .frag in src/effects/shaders; CI fails if the generated files differ
 
 pnpm example ios       # or android; needs Metro: pnpm example start
 cd example/ios && bundle exec pod install   # after native or podspec changes

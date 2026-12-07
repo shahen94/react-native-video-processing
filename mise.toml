@@ -6,7 +6,3 @@ java = "zulu-17.70.201.0"
 # CocoaPods runs through the example app's Gemfile.
 ruby = "3.3.14"
 maestro = "cli-2.13.0"
-# Shader translation for scripts/build-shaders.mjs. SPIRV-Cross publishes no release binaries,
-# so it comes from conda-forge; conda-forge has no macOS arm64 build of glslang.
-"conda:spirv-cross" = "1.4.363.0"
-"github:KhronosGroup/glslang" = "16.7.0"
