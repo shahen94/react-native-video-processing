@@ -77,7 +77,7 @@ export class ProcessingBuilder {
     });
   }
 
-  /** Adds colour filters, applied in order. Accepts presets as well as single filters. */
+  /** Adds filters, applied in order. Accepts presets as well as single filters. */
   filter(...filters: Array<Filter | Filter[]>): ProcessingBuilder {
     return withSpec({
       ...this.spec,
