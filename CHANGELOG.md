@@ -1,5 +1,11 @@
 # react-native-video-processing
 
+## 3.0.0-beta.4
+
+### Patch Changes
+
+- [#430](https://github.com/shahen94/react-native-video-processing/pull/430) [`9db3c70`](https://github.com/shahen94/react-native-video-processing/commit/9db3c70f4db6e941fd0d53e62341d8b91031d7af) Thanks [@shahen94](https://github.com/shahen94)! - Asking for the same remote video several times at once no longer fails with `E_SOURCE`. Each request downloaded its own copy and they collided when storing it; parallel requests now share one download. On iOS, cancelling a job while its source is downloading now rejects with `E_CANCELLED` instead of `E_SOURCE`.
+
 ## 3.0.0-beta.3
 
 ### Minor Changes
