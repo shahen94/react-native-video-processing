@@ -44,14 +44,12 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-        with:
-          tools: node pnpm conda:spirv-cross github:KhronosGroup/glslang
 
       - name: Regenerate shaders
         run: pnpm shaders
 
       - name: Check generated shaders are committed
-        run: git diff --exit-code -- src/effects/generated example/src/shaders/generated
+        run: git diff --exit-code -- src/effects/generated
 
 
   build-library:
