@@ -30,10 +30,11 @@ import {
   type Png,
   type Rgb,
 } from './pixels';
-import fillShader from './shaders/generated/fill';
-import invertShader from './shaders/generated/invert';
-import timeShader from './shaders/generated/time';
-import uvShader from './shaders/generated/uv';
+import fillShader from './shaders/fill.frag';
+import flipShader from './shaders/flip.frag';
+import invertShader from './shaders/invert.frag';
+import timeShader from './shaders/time.frag';
+import uvShader from './shaders/uv.frag';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
 const portrait = require('../assets/fixtures/portrait.mp4');
@@ -506,9 +507,9 @@ export const cases: Case[] = [
     name: 'shaders: invert matches the JS maths',
     run: async () => {
       const unfiltered = await exportedPatchColours([]);
-      const output = await patchColours(
-        await exportWithShaders(patches, [toNativeShader(invertShader)])
-      );
+      const output = await exportedPatchColours([
+        { type: 'shader', shader: invertShader },
+      ]);
       return checkColours(
         output,
         expectedColours(unfiltered, [{ type: 'invert' }])
@@ -518,9 +519,9 @@ export const cases: Case[] = [
   {
     name: 'shaders: uv runs from the top left',
     run: async () => {
-      const output = await patchColours(
-        await exportWithShaders(patches, [toNativeShader(uvShader)])
-      );
+      const output = await exportedPatchColours([
+        { type: 'shader', shader: uvShader },
+      ]);
       return checkColours(output, {
         red: [64, 64, 0],
         green: [191, 64, 0],
@@ -532,13 +533,13 @@ export const cases: Case[] = [
   {
     name: 'shaders: parameters reach the shader',
     run: async () => {
-      const shader = toNativeShader(fillShader, {
-        uColour: [0.2, 0.4, 0.6],
-        uStrength: 0.5,
-      });
-      const output = await patchColours(
-        await exportWithShaders(patches, [shader])
-      );
+      const output = await exportedPatchColours([
+        {
+          type: 'shader',
+          shader: fillShader,
+          params: { uColour: [0.2, 0.4, 0.6], uStrength: 0.5 },
+        },
+      ]);
       const fill: Rgb = [25.5, 51, 76.5];
       return checkColours(output, {
         red: fill,
@@ -549,11 +550,26 @@ export const cases: Case[] = [
     },
   },
   {
+    name: 'shaders: texture() reads the frame the right way up',
+    run: async () => {
+      const filters: Filter[] = [{ type: 'shader', shader: flipShader }];
+      const unfiltered = await exportedPatchColours([]);
+      const exported = await exportedPatchColours(filters);
+      checkColours(exported, {
+        red: unfiltered.blue,
+        green: unfiltered.grey,
+        blue: unfiltered.red,
+        grey: unfiltered.green,
+      });
+      return checkColours(await patchColours(patches, filters), exported);
+    },
+  },
+  {
     name: 'shaders: uTime is the output time',
     run: async () => {
-      const output = await exportWithShaders(patches, [
-        toNativeShader(timeShader),
-      ]);
+      const { uri: output } = await compress(patches, {
+        filters: [{ type: 'shader', shader: timeShader }],
+      });
       const report: string[] = [];
       for (const seconds of [0.5, 1.5]) {
         const colours = await patchColours(output, undefined, seconds);
