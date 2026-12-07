@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Trimmer, type TrimRange } from 'react-native-video-processing';
 import { FilterGallery } from './FilterGallery';
+import { GlitchPreview } from './GlitchPreview';
 import { cases, runSelfTest, type CaseResult } from './selfTest';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
@@ -62,6 +63,8 @@ export default function App({ isVirtualDevice = false }: AppProps) {
         </Text>
       )}
       <ScrollView contentContainerStyle={styles.results}>
+        {/* Waits for the self-test, so the two don't compete for decoders. */}
+        {isDone && <GlitchPreview source={landscape} />}
         {results.map((result) => (
           <View key={result.name} style={styles.row}>
             <Text style={styles.name}>
