@@ -1,5 +1,15 @@
 # react-native-video-processing
 
+## 3.0.0-beta.3
+
+### Minor Changes
+
+- [#422](https://github.com/shahen94/react-native-video-processing/pull/422) [`afb56b1`](https://github.com/shahen94/react-native-video-processing/commit/afb56b1da715b1c549c1ef16fd71fdfa7d4fe7fd) Thanks [@shahen94](https://github.com/shahen94)! - Adds `blur` and `lut` filters. `blur` takes a radius relative to the frame's shorter side; `lut` applies a 3D lookup table from a `.cube` file. Both work on thumbnails too.
+
+- [#422](https://github.com/shahen94/react-native-video-processing/pull/422) [`afb56b1`](https://github.com/shahen94/react-native-video-processing/commit/afb56b1da715b1c549c1ef16fd71fdfa7d4fe7fd) Thanks [@shahen94](https://github.com/shahen94)! - Adds custom shaders: import a GLSL `.frag` file and use it as a `shader` filter on exports and thumbnails. Wrap your Metro config with `withShaders` from `react-native-video-processing/metro` to compile them.
+
+- [#422](https://github.com/shahen94/react-native-video-processing/pull/422) [`afb56b1`](https://github.com/shahen94/react-native-video-processing/commit/afb56b1da715b1c549c1ef16fd71fdfa7d4fe7fd) Thanks [@shahen94](https://github.com/shahen94)! - Adds `vignette` and `grain` filters. They work anywhere `filters` does, including thumbnails, and run in order with the colour filters.
+
 ## 3.0.0-beta.2
 
 ### Minor Changes
