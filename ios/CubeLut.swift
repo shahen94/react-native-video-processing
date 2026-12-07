@@ -3,7 +3,8 @@ import Foundation
 /// A 3D colour lookup table from an Adobe `.cube` file: `size`³ RGB triples in file order, with red
 /// varying fastest, then green, then blue. Kept free of Core Image types so plain unit tests run it.
 struct CubeLut {
-  static let maxSize = 64
+  static let maxSize = 65
+  private static let byteOrderMark = "\u{FEFF}"
 
   let size: Int
   let values: [Float]
@@ -16,7 +17,8 @@ struct CubeLut {
   static func parse(_ text: String, label: String) throws -> CubeLut {
     var size = 0
     var values: [Float] = []
-    for rawLine in text.split(whereSeparator: \.isNewline) {
+    let content = text.hasPrefix(byteOrderMark) ? text.dropFirst() : text[...]
+    for rawLine in content.split(whereSeparator: \.isNewline) {
       let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
         .trimmingCharacters(in: .whitespaces)
       if line.isEmpty {
@@ -38,9 +40,11 @@ struct CubeLut {
         size = parsed
         values.reserveCapacity(size * size * size * 3)
       case "DOMAIN_MIN":
-        try requireDomain(parts, expected: 0, label: label)
+        try requireDomain(parts, expected: [0, 0, 0], label: label)
       case "DOMAIN_MAX":
-        try requireDomain(parts, expected: 1, label: label)
+        try requireDomain(parts, expected: [1, 1, 1], label: label)
+      case "LUT_3D_INPUT_RANGE":
+        try requireDomain(parts, expected: [0, 1], label: label)
       default:
         let triple = parts.compactMap(Float.init)
         let isTriple = triple.count == 3 && parts.count == 3
@@ -67,10 +71,9 @@ struct CubeLut {
   }
 
   /// Lookups map the 0–1 range stored in video, so other input domains are rejected rather than rescaled.
-  private static func requireDomain(_ parts: [String], expected: Float, label: String) throws {
+  private static func requireDomain(_ parts: [String], expected: [Float], label: String) throws {
     let bounds = parts.dropFirst().map(Float.init)
-    let isExpected = bounds.count == 3 && bounds.allSatisfy { $0 == expected }
-    guard isExpected else {
+    guard bounds == expected else {
       throw invalid(label, "uses \(parts.joined(separator: " ")); only 0–1 domains are supported")
     }
   }

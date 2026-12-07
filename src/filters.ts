@@ -42,7 +42,7 @@ const IDENTITY: Affine = [
  * Combines colour filters, in order, into one colour matrix: 4 rows (R, G, B,
  * A) of 5 numbers, row-major, where the fifth number is an offset in 0–1
  * units. Values are gamma-encoded RGB, as stored in the video, like CSS
- * filters. Vignette and grain aren't colour filters and are rejected.
+ * filters. Vignette, grain, blur and LUTs have no matrix and are rejected.
  */
 export function filterMatrix(filters: Filter[]): number[] {
   return toMatrix(

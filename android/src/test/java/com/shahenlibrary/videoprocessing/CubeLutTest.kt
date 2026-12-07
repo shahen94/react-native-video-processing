@@ -25,14 +25,31 @@ class CubeLutTest {
   }
 
   @Test
+  fun readsResolveInputRangesAndByteOrderMarks() {
+    val text = "\uFEFF" + ROTATE.replace("SIZE 2", "SIZE 2\nLUT_3D_INPUT_RANGE 0.0 1.0")
+
+    assertEquals(2, CubeLut.parse(text, "lut").size)
+  }
+
+  @Test
+  fun resamplingKeepsTheMapping() {
+    val lut = CubeLut.parse(ROTATE, "lut").resampled(65).resampled(64)
+
+    assertEquals(64, lut.size)
+    val start = lut.index(63, 21, 0)
+    assertArrayEquals(floatArrayOf(21f / 63, 0f, 1f), lut.values.copyOfRange(start, start + 3), 1e-5f)
+  }
+
+  @Test
   fun rejectsMalformedFiles() {
     val cases = mapOf(
       "LUT_1D_SIZE 2\n0 0 0\n1 1 1" to "lut is a 1D LUT; only 3D LUTs are supported",
-      "LUT_3D_SIZE 65" to "lut has LUT_3D_SIZE 65; it must be between 2 and 64",
+      "LUT_3D_SIZE 66" to "lut has LUT_3D_SIZE 66; it must be between 2 and 65",
       "0 0 0" to "lut has colour values before LUT_3D_SIZE",
       "LUT_3D_SIZE 2\n0 0 0" to "lut has 1 colour values; LUT_3D_SIZE 2 needs 8",
       "LUT_3D_SIZE 2\n0 0" to "lut has an unreadable line: 0 0",
       "DOMAIN_MAX 255 255 255\n$ROTATE" to "lut uses DOMAIN_MAX 255 255 255; only 0–1 domains are supported",
+      "LUT_3D_INPUT_RANGE 0 255\n$ROTATE" to "lut uses LUT_3D_INPUT_RANGE 0 255; only 0–1 domains are supported",
     )
     cases.forEach { (text, message) ->
       val error = assertThrows(VideoProcessingError::class.java) { CubeLut.parse(text, "lut") }

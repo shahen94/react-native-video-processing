@@ -1,6 +1,7 @@
 package com.shahenlibrary.videoprocessing
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.GaussianBlur
@@ -48,9 +49,7 @@ fun List<EffectStage>.withLutsLoaded(context: Context, sourceResolver: SourceRes
     if (stage !is EffectStage.Lut) {
       return@map stage
     }
-    val uri = sourceResolver.resolve(stage.source)
-    val text = context.contentResolver.openInputStream(uri)?.use { it.reader().readText() }
-      ?: throw VideoProcessingError(VideoProcessingError.SOURCE, "Cannot read the LUT at ${stage.source}")
+    val text = readLut(context, sourceResolver.resolve(stage.source), stage.source)
     EffectStage.Gl(CubeLut.parse(text, stage.label).toSingleColorLut())
   }
 
@@ -76,8 +75,23 @@ fun List<EffectStage>.onlyColorMatrix(): ColorMatrixEffect? =
 /** Media3 truncates at 2 standard deviations by default; 3 matches Core Image's falloff on iOS. */
 private const val BLUR_STANDARD_DEVIATIONS = 3f
 
+/** Media3 stores a LUT as a size × size² texture, and 4096 is the largest side many GPUs support. */
+private const val MAX_TEXTURE_LUT_SIZE = 64
+
+private fun readLut(context: Context, uri: Uri, source: String): String {
+  val text = try {
+    context.contentResolver.openInputStream(uri)?.use { it.reader().readText() }
+  } catch (error: Exception) {
+    throw VideoProcessingError(VideoProcessingError.SOURCE, "Cannot read the LUT at $source", error)
+  }
+  return text ?: throw VideoProcessingError(VideoProcessingError.SOURCE, "Cannot read the LUT at $source")
+}
+
 @OptIn(UnstableApi::class)
 private fun CubeLut.toSingleColorLut(): SingleColorLut {
+  if (size > MAX_TEXTURE_LUT_SIZE) {
+    return resampled(MAX_TEXTURE_LUT_SIZE).toSingleColorLut()
+  }
   val cube = Array(size) { red ->
     Array(size) { green ->
       IntArray(size) { blue -> argb(index(red, green, blue)) }

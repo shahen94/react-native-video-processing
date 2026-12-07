@@ -156,7 +156,7 @@ const preview = await getThumbnail(source, 1, { filters: presets.noir });
 | `blur` | `radius` from 0 to 0.1, as a fraction of the frame's shorter side | 0 |
 | `lut` | `source`: a `.cube` file, as a URI, path or `require()` | none |
 
-Filters apply in order, after cropping. The colour filters behave like CSS `filter()` functions, and adjacent ones are combined into a single colour matrix, so a long list costs no more than one filter. `vignette` darkens towards the corners, starting `radius` of the way out from the centre. `grain` adds film grain that changes every frame. `blur` is a Gaussian blur whose standard deviation is `radius` times the frame's shorter side, so it looks the same at any resolution. `lut` maps colours through a 3D lookup table from a `.cube` file (up to 64 points per side, input domain 0–1), as exported by most grading tools. Each of these four costs one GPU pass.
+Filters apply in order, after cropping. The colour filters behave like CSS `filter()` functions, and adjacent ones are combined into a single colour matrix, so a long list costs no more than one filter. `vignette` darkens towards the corners, starting `radius` of the way out from the centre. `grain` adds film grain that changes every frame. `blur` is a Gaussian blur whose standard deviation is `radius` times the frame's shorter side, so it looks the same at any resolution. `lut` maps colours through a 3D lookup table from a `.cube` file (up to 65 points per side, input domain 0–1), as exported by most grading tools. Each of these four costs one GPU pass.
 
 To `require()` a `.cube` file, add the extension to Metro's asset types:
 
