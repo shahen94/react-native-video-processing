@@ -462,6 +462,21 @@ export const cases: Case[] = [
     },
   },
   {
+    name: 'filters: a missing LUT file rejects with E_SOURCE',
+    run: async () => {
+      const filters: Filter[] = [
+        { type: 'lut', source: 'file:///missing/look.cube' },
+      ];
+      const exportCode = await errorCode(compress(patches, { filters }));
+      expect(exportCode === 'E_SOURCE', `export got ${exportCode}`);
+      const thumbnailCode = await errorCode(
+        getThumbnail(patches, 0, { filters })
+      );
+      expect(thumbnailCode === 'E_SOURCE', `thumbnail got ${thumbnailCode}`);
+      return exportCode;
+    },
+  },
+  {
     name: 'filters: thumbnails run blur and LUTs like the export',
     run: async () => {
       const filters: Filter[] = [{ type: 'lut', source: rotateLut }, BLUR];
@@ -692,6 +707,13 @@ function normalCdf(z: number): number {
           t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
   const erf = 1 - polynomial * Math.exp(-x * x);
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+function errorCode(promise: Promise<unknown>): Promise<string> {
+  return promise.then(
+    () => 'resolved',
+    (error) => error.code
+  );
 }
 
 async function patchColours(
