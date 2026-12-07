@@ -4,6 +4,8 @@ import Foundation
 /// Turns what JS sends into a local file URL. Remote URLs are downloaded once per process because
 /// AVAssetReader cannot read over the network.
 final class SourceResolver {
+  static let shared = SourceResolver()
+
   private let session: URLSession
   private let lock = NSLock()
   private var downloads: [String: URL] = [:]

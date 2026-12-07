@@ -26,7 +26,7 @@ class VideoProcessingModule(reactContext: ReactApplicationContext) :
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val jobs = ConcurrentHashMap<String, Job>()
-  private val sourceResolver = SourceResolver(reactContext)
+  private val sourceResolver = SourceResolver.get(reactContext)
   private val processor = VideoProcessor(reactContext, sourceResolver)
 
   override fun getVideoInfo(source: String, promise: Promise) {

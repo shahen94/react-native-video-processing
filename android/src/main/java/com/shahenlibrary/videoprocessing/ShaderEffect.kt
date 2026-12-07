@@ -14,9 +14,21 @@ import com.facebook.react.bridge.ReadableMap
 
 /** One translated effect shader from JS (`toNativeShader`): GLSL ES 1.00 source plus its std140-packed parameters. */
 @OptIn(UnstableApi::class)
-class ShaderEffect(val id: String, private val glsl: String, private val params: FloatArray) : GlEffect {
+class ShaderEffect(val id: String, private val glsl: String, params: FloatArray) : GlEffect, AdjustableEffect {
+  @Volatile
+  var params: FloatArray = params
+    private set
+
   override fun toGlShaderProgram(context: Context, useHdr: Boolean): BaseGlShaderProgram =
-    EffectShaderProgram(id, glsl, params, useHdr)
+    EffectShaderProgram(this, glsl, useHdr)
+
+  override fun takeValuesFrom(other: GlEffect): Boolean {
+    val isSameShader = other is ShaderEffect && other.glsl == glsl && other.params.size == params.size
+    if (isSameShader) {
+      params = other.params
+    }
+    return isSameShader
+  }
 
   companion object {
     private const val FORMAT_VERSION = 1
@@ -47,9 +59,8 @@ class ShaderEffect(val id: String, private val glsl: String, private val params:
  */
 @OptIn(UnstableApi::class)
 private class EffectShaderProgram(
-  private val id: String,
+  private val effect: ShaderEffect,
   glsl: String,
-  private val params: FloatArray,
   useHdr: Boolean,
 ) : BaseGlShaderProgram(/* useHighPrecisionColorComponents= */ useHdr, /* texturePoolCapacity= */ 1) {
   private val glProgram: GlProgram
@@ -60,7 +71,7 @@ private class EffectShaderProgram(
     try {
       glProgram = GlProgram(VERTEX_SHADER, glsl)
     } catch (error: GlUtil.GlException) {
-      throw VideoFrameProcessingException("Cannot compile shader $id: ${error.message}", error)
+      throw VideoFrameProcessingException("Cannot compile shader ${effect.id}: ${error.message}", error)
     }
     glProgram.setBufferAttribute(
       "aFramePosition",
@@ -85,7 +96,7 @@ private class EffectShaderProgram(
         presentationTimeUs / 1_000_000f, TEXTURE_FLIP_Y, 0f, 0f,
       )
       uploadVec4Array("Frame", frame)
-      uploadVec4Array("Params", params)
+      uploadVec4Array("Params", effect.params)
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, /* first= */ 0, /* count= */ 4)
       GlUtil.checkGlError()
     } catch (error: GlUtil.GlException) {

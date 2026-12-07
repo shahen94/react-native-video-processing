@@ -17,19 +17,30 @@ import androidx.media3.effect.GlEffect
  * defined in; Media3's own RgbMatrix works in linear light, so it isn't used here.
  */
 @OptIn(UnstableApi::class)
-class ColorMatrixEffect(private val matrix: FloatArray) : GlEffect {
+class ColorMatrixEffect(matrix: FloatArray) : GlEffect, AdjustableEffect {
+  @Volatile
+  private var matrix: FloatArray = matrix
+
   init {
     require(matrix.size == 20) { "A colour matrix has 20 values, got ${matrix.size}" }
   }
 
   override fun toGlShaderProgram(context: Context, useHdr: Boolean): BaseGlShaderProgram =
-    ColorMatrixShaderProgram(useHdr, rgbMatrixColumnMajor(), rgbOffset())
+    ColorMatrixShaderProgram(useHdr, this)
+
+  override fun takeValuesFrom(other: GlEffect): Boolean {
+    if (other !is ColorMatrixEffect) {
+      return false
+    }
+    matrix = other.matrix
+    return true
+  }
 
   /** GLSL matrices are column-major. */
-  private fun rgbMatrixColumnMajor(): FloatArray =
-    FloatArray(9) { index -> matrix[(index % 3) * 5 + index / 3] }
+  fun rgbMatrixColumnMajor(): FloatArray =
+    matrix.let { values -> FloatArray(9) { index -> values[(index % 3) * 5 + index / 3] } }
 
-  private fun rgbOffset(): FloatArray = floatArrayOf(matrix[4], matrix[9], matrix[14])
+  fun rgbOffset(): FloatArray = matrix.let { floatArrayOf(it[4], it[9], it[14]) }
 
   fun toAndroidColorMatrix(): android.graphics.ColorMatrix {
     val scaled = matrix.copyOf()
@@ -43,8 +54,7 @@ class ColorMatrixEffect(private val matrix: FloatArray) : GlEffect {
 @OptIn(UnstableApi::class)
 private class ColorMatrixShaderProgram(
   useHdr: Boolean,
-  rgbMatrix: FloatArray,
-  rgbOffset: FloatArray,
+  private val effect: ColorMatrixEffect,
 ) : BaseGlShaderProgram(/* useHighPrecisionColorComponents= */ useHdr, /* texturePoolCapacity= */ 1) {
   private val glProgram: GlProgram
 
@@ -59,8 +69,6 @@ private class ColorMatrixShaderProgram(
       GlUtil.getNormalizedCoordinateBounds(),
       GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,
     )
-    glProgram.setFloatsUniform("uRgbMatrix", rgbMatrix)
-    glProgram.setFloatsUniform("uRgbOffset", rgbOffset)
   }
 
   override fun configure(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
@@ -69,6 +77,8 @@ private class ColorMatrixShaderProgram(
     try {
       glProgram.use()
       glProgram.setSamplerTexIdUniform("uTexSampler", inputTexId, /* texUnitIndex= */ 0)
+      glProgram.setFloatsUniform("uRgbMatrix", effect.rgbMatrixColumnMajor())
+      glProgram.setFloatsUniform("uRgbOffset", effect.rgbOffset())
       glProgram.bindAttributesAndUniforms()
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, /* first= */ 0, /* count= */ 4)
     } catch (error: GlUtil.GlException) {

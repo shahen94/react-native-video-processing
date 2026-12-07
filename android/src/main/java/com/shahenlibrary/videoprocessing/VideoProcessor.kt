@@ -2,12 +2,9 @@ package com.shahenlibrary.videoprocessing
 
 import android.content.Context
 import android.net.Uri
-import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Crop
-import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -84,7 +81,7 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
       .build()
     return EditedMediaItem.Builder(mediaItem)
       .setRemoveAudio(!plan.hasAudio)
-      .setEffects(Effects(emptyList(), frameEffects(segment, plan)))
+      .setEffects(Effects(emptyList(), plan.frameEffects(segment)))
       .build()
   }
 
@@ -110,13 +107,8 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
 
     return EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(reversed)))
       .setRemoveAudio(true)
-      .setEffects(Effects(emptyList(), listOf(presentation(plan))))
+      .setEffects(Effects(emptyList(), listOf(plan.presentation())))
       .build()
-  }
-
-  private fun frameEffects(segment: PlannedSegment, plan: ProcessPlan): List<Effect> {
-    val crop = segment.request.crop?.let { toNdcCrop(it, segment.metadata.width, segment.metadata.height) }
-    return listOfNotNull(crop) + plan.effects.glEffects(segment.frameWidth, segment.frameHeight) + presentation(plan)
   }
 
   /** Effects are defined for SDR values, so HDR input is tone-mapped first when any are used. */
@@ -124,18 +116,6 @@ class VideoProcessor(private val context: Context, private val sourceResolver: S
     Composition.Builder(sequence)
       .apply { if (plan.effects.isNotEmpty()) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
       .build()
-
-  private fun presentation(plan: ProcessPlan): Presentation =
-    Presentation.createForWidthAndHeight(plan.width, plan.height, Presentation.LAYOUT_SCALE_TO_FIT)
-
-  /** Media3 crops in normalized device coordinates: -1..1 with the origin at the centre and y pointing up. */
-  private fun toNdcCrop(rect: CropRect, frameWidth: Int, frameHeight: Int): Crop {
-    val left = rect.x * 2f / frameWidth - 1f
-    val right = (rect.x + rect.width) * 2f / frameWidth - 1f
-    val top = 1f - rect.y * 2f / frameHeight
-    val bottom = 1f - (rect.y + rect.height) * 2f / frameHeight
-    return Crop(left, right, bottom, top)
-  }
 
   private fun encoderSettings(bitrate: Int): VideoEncoderSettings =
     VideoEncoderSettings.Builder().setBitrate(bitrate).build()
