@@ -74,7 +74,7 @@ struct CubeLut {
   private static func requireDomain(_ parts: [String], expected: [Float], label: String) throws {
     let bounds = parts.dropFirst().map(Float.init)
     guard bounds == expected else {
-      throw invalid(label, "uses \(parts.joined(separator: " ")); only 0–1 domains are supported")
+      throw invalid(label, "uses \(parts.joined(separator: " ")); only 0-1 domains are supported")
     }
   }
 
