@@ -1,6 +1,6 @@
 import { decode } from 'fast-png';
 
-const SAMPLE_RADIUS = 4;
+export const SAMPLE_RADIUS = 4;
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 

@@ -201,6 +201,48 @@ describe('toNativeEffects', () => {
     );
   });
 
+  it('sends blur as its own stage, splitting the colour filters around it', () => {
+    const effects = toNativeEffects([
+      { type: 'sepia' },
+      { type: 'blur', radius: 0.02 },
+      { type: 'invert' },
+    ]);
+    expect(effects.map(stageName)).toEqual([
+      'colorMatrix',
+      'blur',
+      'colorMatrix',
+    ]);
+    expect(effects[1]).toEqual({ type: 'blur', radius: 0.02 });
+  });
+
+  it('drops a blur with no radius', () => {
+    expect(toNativeEffects([{ type: 'blur', radius: 0 }])).toEqual([]);
+  });
+
+  it('rejects a blur radius above 0.1', () => {
+    expect(() => toNativeEffects([{ type: 'blur', radius: 0.2 }])).toThrow(
+      expect.objectContaining({
+        code: 'E_INVALID_OPTIONS',
+        message: 'filters[0].radius must be between 0 and 0.1',
+      })
+    );
+  });
+
+  it('resolves a LUT source like a video source', () => {
+    expect(
+      toNativeEffects([{ type: 'lut', source: '/luts/teal orange.cube' }])
+    ).toEqual([{ type: 'lut', source: 'file:///luts/teal%20orange.cube' }]);
+  });
+
+  it('rejects a LUT without a source', () => {
+    expect(() => toNativeEffects([{ type: 'lut', source: ' ' }])).toThrow(
+      expect.objectContaining({
+        code: 'E_INVALID_OPTIONS',
+        message: 'filters[0].source must be a .cube file URI, path or asset',
+      })
+    );
+  });
+
   it('labels errors with the position in the whole list', () => {
     expect(() =>
       toNativeEffects([

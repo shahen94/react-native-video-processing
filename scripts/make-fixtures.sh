@@ -32,4 +32,12 @@ ffmpeg -y -loglevel error \
   -f lavfi -i "nullsrc=s=320x240:r=24:d=2,format=yuv420p,geq=lum='$(quadrant 83 137 71 126)':cb='$(quadrant 109 89 191 128)':cr='$(quadrant 207 71 113 128)',setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv" \
   -c:v libx264 -preset veryfast -crf 12 -g 24 -an -movflags +faststart patches.mp4
 
+# A 2-point LUT mapping (r, g, b) to (g, b, r). Rotating the channels catches a LUT read along the
+# wrong axes, which a symmetric LUT like invert would not. Entries list red fastest, then green.
+{
+  echo 'TITLE "rotate channels"'
+  echo 'LUT_3D_SIZE 2'
+  for b in 0 1; do for g in 0 1; do for r in 0 1; do echo "$g $b $r"; done; done; done
+} > rotate.cube
+
 ls -lh "$out"

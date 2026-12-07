@@ -2,7 +2,6 @@ package com.shahenlibrary.videoprocessing
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.GlEffect
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.roundToInt
@@ -21,7 +20,7 @@ data class OutputRequest(
   val height: Int?,
   val bitrate: Int?,
   val removeAudio: Boolean,
-  val effects: List<GlEffect>,
+  val effects: List<EffectStage>,
 )
 
 /** A segment once its source has been probed and its options checked against it. */
@@ -42,7 +41,7 @@ data class ProcessPlan(
   val height: Int,
   val bitrate: Int,
   val hasAudio: Boolean,
-  val effects: List<GlEffect>,
+  val effects: List<EffectStage>,
 )
 
 @OptIn(UnstableApi::class)
@@ -72,7 +71,7 @@ object ProcessPlanner {
       height = map.optionalDouble("height")?.roundToInt(),
       bitrate = map.optionalDouble("bitrate")?.roundToInt(),
       removeAudio = map.hasKey("removeAudio") && map.getBoolean("removeAudio"),
-      effects = map.frameEffects(),
+      effects = map.effectStages(),
     )
 
   fun plan(segments: List<Pair<SegmentRequest, VideoMetadata>>, output: OutputRequest): ProcessPlan {

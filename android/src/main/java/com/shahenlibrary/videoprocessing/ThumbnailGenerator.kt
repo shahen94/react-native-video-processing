@@ -11,7 +11,6 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.GlEffect
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.inspector.frame.FrameExtractor
 import java.io.File
@@ -26,7 +25,7 @@ data class ThumbnailOptions(
   val maxHeight: Int?,
   val format: Bitmap.CompressFormat,
   val quality: Double,
-  val effects: List<GlEffect>,
+  val effects: List<EffectStage>,
 ) {
   val extension: String
     get() = if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"
@@ -38,12 +37,13 @@ data class Thumbnail(val uri: String, val time: Double, val width: Int, val heig
 object ThumbnailGenerator {
   fun generate(context: Context, source: Uri, times: List<Double>, options: ThumbnailOptions): List<Thumbnail> {
     val directory = File(context.cacheDir, "rnvp-thumbnails").apply { mkdirs() }
-    val hasShader = options.effects.any { it is ShaderEffect }
+    val colorMatrix = options.effects.onlyColorMatrix()
+    val canFilterBitmaps = options.effects.isEmpty() || colorMatrix != null
     try {
-      return if (hasShader) {
-        generateOnGpu(context, source, times, options, directory)
+      return if (canFilterBitmaps) {
+        generateWithRetriever(context, source, times, colorMatrix, options, directory)
       } else {
-        generateWithRetriever(context, source, times, options, directory)
+        generateOnGpu(context, source, times, options, directory)
       }
     } catch (error: VideoProcessingError) {
       throw error
@@ -52,15 +52,15 @@ object ThumbnailGenerator {
     }
   }
 
-  /** Without shaders there's at most one stage, a merged colour matrix, which a Bitmap filter applies exactly. */
+  /** A lone colour matrix is applied exactly by a Bitmap filter, which also avoids the emulator's BT.601 GPU decode. */
   private fun generateWithRetriever(
     context: Context,
     source: Uri,
     times: List<Double>,
+    colorMatrix: ColorMatrixEffect?,
     options: ThumbnailOptions,
     directory: File,
   ): List<Thumbnail> {
-    val colorMatrix = options.effects.singleOrNull() as? ColorMatrixEffect
     val retriever = MediaMetadataRetriever()
     try {
       retriever.setDataSource(context, source)
@@ -76,7 +76,7 @@ object ThumbnailGenerator {
     }
   }
 
-  /** Shaders need GL, so these thumbnails run the export's own Media3 effects through FrameExtractor. */
+  /** Shaders, blur and LUTs need GL, so these thumbnails run the export's own Media3 effects through FrameExtractor. */
   private fun generateOnGpu(
     context: Context,
     source: Uri,
@@ -84,9 +84,10 @@ object ThumbnailGenerator {
     options: ThumbnailOptions,
     directory: File,
   ): List<Thumbnail> {
-    val lastFrameMs = lastFrameMs(MediaProbe.read(context, source))
+    val metadata = MediaProbe.read(context, source)
+    val lastFrameMs = lastFrameMs(metadata)
     val extractor = FrameExtractor.Builder(context, MediaItem.fromUri(source))
-      .setEffects(options.effects)
+      .setEffects(options.effects.glEffects(metadata.width, metadata.height))
       .setSeekParameters(SeekParameters.EXACT)
       .build()
     try {

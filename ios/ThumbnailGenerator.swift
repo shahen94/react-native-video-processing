@@ -7,7 +7,7 @@ struct ThumbnailOptions {
   let maxHeight: Int?
   let isPNG: Bool
   let quality: Double
-  let effects: [FrameEffect]
+  var effects: [FrameEffect]
 
   init(_ dictionary: NSDictionary) throws {
     maxWidth = (dictionary["maxWidth"] as? NSNumber)?.intValue

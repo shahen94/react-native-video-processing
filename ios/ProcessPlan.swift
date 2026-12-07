@@ -31,7 +31,7 @@ struct OutputRequest {
   let height: Int?
   let bitrate: Int?
   let removeAudio: Bool
-  let effects: [FrameEffect]
+  var effects: [FrameEffect]
 
   init(_ dictionary: NSDictionary) throws {
     width = (dictionary["width"] as? NSNumber)?.intValue

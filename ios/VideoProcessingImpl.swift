@@ -39,10 +39,12 @@ public final class VideoProcessingImpl: NSObject {
   ) {
     settle(resolve, reject) { [sourceResolver] in
       let metadata = try await MediaProbe.read(try await sourceResolver.resolve(source))
+      var thumbnailOptions = try ThumbnailOptions(options)
+      thumbnailOptions.effects = try await thumbnailOptions.effects.withLutsLoaded(using: sourceResolver)
       return try await ThumbnailGenerator.generate(
         metadata,
         times: times.map(\.doubleValue),
-        options: try ThumbnailOptions(options)
+        options: thumbnailOptions
       )
     }
   }
@@ -63,7 +65,9 @@ public final class VideoProcessingImpl: NSObject {
         }
         try Task.checkCancellation()
 
-        let plan = try ProcessPlanner.plan(probed, output: try OutputRequest(output))
+        var outputRequest = try OutputRequest(output)
+        outputRequest.effects = try await outputRequest.effects.withLutsLoaded(using: sourceResolver)
+        let plan = try ProcessPlanner.plan(probed, output: outputRequest)
         let outputURL = try cacheDirectory("rnvp").appendingPathComponent("\(UUID().uuidString).mp4")
         let exporter = VideoExporter(plan: plan, outputURL: outputURL) { progress in
           self?.onProgress?(jobId, progress)

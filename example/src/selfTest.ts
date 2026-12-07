@@ -22,7 +22,14 @@ import {
   type NativeShader,
 } from '../../src/effects/shaderModule';
 import { toNativeOutput, toNativeSegment } from '../../src/validation';
-import { averageColour, luminanceSpread, readPng, type Rgb } from './pixels';
+import {
+  averageColour,
+  luminanceSpread,
+  readPng,
+  SAMPLE_RADIUS,
+  type Png,
+  type Rgb,
+} from './pixels';
 import fillShader from './shaders/generated/fill';
 import invertShader from './shaders/generated/invert';
 import timeShader from './shaders/generated/time';
@@ -32,6 +39,7 @@ const landscape = require('../assets/fixtures/landscape.mp4');
 const portrait = require('../assets/fixtures/portrait.mp4');
 const silent = require('../assets/fixtures/silent.mp4');
 const patches = require('../assets/fixtures/patches.mp4');
+const rotateLut = require('../assets/fixtures/rotate.cube');
 
 const DURATION_TOLERANCE = 0.15;
 const BITRATE_TOLERANCE = 1.3;
@@ -42,6 +50,14 @@ const GRAIN_BITRATE = 4_000_000;
 const MIN_GRAIN_SPREAD = 4;
 /** Every patch centre is halfway from the frame's centre to a corner. */
 const VIGNETTE: Filter = { type: 'vignette', amount: 0.6, radius: 0 };
+/** σ = 0.04 × the 240 px shorter side of the patches clip. */
+const BLUR: Filter = { type: 'blur', radius: 0.04 };
+const BLUR_SIGMA_PX = 9.6;
+/** The red patch's right and bottom edges, and a point about one σ inside each. */
+const BLUR_SAMPLES = [
+  { point: [150, 60], across: 'green', axis: 'x', edge: 160 },
+  { point: [80, 110], across: 'blue', axis: 'y', edge: 120 },
+] as const;
 const PATCH_CENTRES = {
   red: [80, 60],
   green: [240, 60],
@@ -404,6 +420,57 @@ export const cases: Case[] = [
     },
   },
   {
+    name: 'filters: blur falls off like a Gaussian of its radius',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const png = await exportedFrame([BLUR]);
+      const report: string[] = [];
+      for (const { point, across, axis, edge } of BLUR_SAMPLES) {
+        const [x, y] = point;
+        const share = edgeShare(axis === 'x' ? x : y, edge, BLUR_SIGMA_PX);
+        const want = unfiltered.red.map(
+          (red, channel) => red + (unfiltered[across][channel]! - red) * share
+        );
+        const got = averageColour(png, x, y).map(Math.round);
+        const isClose = got.every(
+          (value, channel) =>
+            Math.abs(value - want[channel]!) <= COLOUR_TOLERANCE
+        );
+        expect(
+          isClose,
+          `${axis} edge ${got.join(',')} ≈ ${want.map(Math.round).join(',')}`
+        );
+        report.push(`${axis} ${got.join(',')}`);
+      }
+      return report.join('  ');
+    },
+  },
+  {
+    name: 'filters: a LUT maps colours through the .cube file',
+    run: async () => {
+      const unfiltered = await exportedPatchColours([]);
+      const output = await exportedPatchColours([
+        { type: 'lut', source: rotateLut },
+      ]);
+      const rotated = Object.fromEntries(
+        Object.entries(unfiltered).map(([patch, [r, g, b]]) => [
+          patch,
+          [g, b, r],
+        ])
+      ) as PatchColours;
+      return checkColours(output, rotated);
+    },
+  },
+  {
+    name: 'filters: thumbnails run blur and LUTs like the export',
+    run: async () => {
+      const filters: Filter[] = [{ type: 'lut', source: rotateLut }, BLUR];
+      const preview = await patchColours(patches, filters);
+      const exported = await exportedPatchColours(filters);
+      return checkColours(preview, exported);
+    },
+  },
+  {
     name: 'filters: thumbnails run shader filters like the export',
     run: async () => {
       const preview = await patchColours(patches, [VIGNETTE]);
@@ -590,6 +657,41 @@ async function exportWithShaders(
 
 async function exportedPatchColours(filters: Filter[]): Promise<PatchColours> {
   return patchColours(await compress(patches, { filters, removeAudio: true }));
+}
+
+async function exportedFrame(filters: Filter[]): Promise<Png> {
+  const output = await compress(patches, { filters, removeAudio: true });
+  return readPng((await getThumbnail(output, 1, { format: 'png' })).uri);
+}
+
+/**
+ * The share of the colour across `edge` that a Gaussian blur mixes into the
+ * pixels averageColour samples around `centre`, each pixel's centre being at
+ * its index + 0.5.
+ */
+function edgeShare(centre: number, edge: number, sigma: number): number {
+  const offsets = Array.from(
+    { length: 2 * SAMPLE_RADIUS + 1 },
+    (_, i) => i - SAMPLE_RADIUS
+  );
+  const shares = offsets.map((offset) =>
+    normalCdf((centre + offset + 0.5 - edge) / sigma)
+  );
+  return shares.reduce((sum, share) => sum + share, 0) / shares.length;
+}
+
+/** Abramowitz and Stegun 7.1.26: within 1.5e-7, far below one colour level. */
+function normalCdf(z: number): number {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const polynomial =
+    t *
+    (0.254829592 +
+      t *
+        (-0.284496736 +
+          t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - polynomial * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
 async function patchColours(
