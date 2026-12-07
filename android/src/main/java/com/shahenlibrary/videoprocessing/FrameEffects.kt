@@ -3,9 +3,12 @@ package com.shahenlibrary.videoprocessing
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.GlEffect
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.SingleColorLut
 import com.facebook.react.bridge.ReadableMap
 import kotlin.math.min
@@ -21,6 +24,13 @@ sealed interface EffectStage {
 
   /** Read with [withLutsLoaded] before building effects. */
   class Lut(val source: String, val label: String) : EffectStage
+}
+
+/** An effect whose values can change while its shader program runs, so a preview doesn't rebuild the pipeline. */
+@OptIn(UnstableApi::class)
+interface AdjustableEffect {
+  /** Copies the values of `other`, or returns false if it isn't the same effect. */
+  fun takeValuesFrom(other: GlEffect): Boolean
 }
 
 @OptIn(UnstableApi::class)
@@ -66,6 +76,40 @@ fun List<EffectStage>.glEffects(frameWidth: Int, frameHeight: Int): List<GlEffec
       is EffectStage.Lut -> throw IllegalStateException("LUT ${stage.source} was not loaded")
     }
   }
+
+/** Crop, then the filters, then fitting into the output size. */
+@OptIn(UnstableApi::class)
+fun ProcessPlan.frameEffects(segment: PlannedSegment): List<Effect> {
+  val crop = segment.request.crop?.let { toNdcCrop(it, segment.metadata.width, segment.metadata.height) }
+  return listOfNotNull(crop) + effects.glEffects(segment.frameWidth, segment.frameHeight) + presentation()
+}
+
+@OptIn(UnstableApi::class)
+fun ProcessPlan.presentation(): Presentation =
+  Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
+
+/** Gives running effects the values of `next`. Returns false if they need to be replaced instead. */
+@OptIn(UnstableApi::class)
+fun List<EffectStage>.adjustTo(next: List<EffectStage>): Boolean =
+  size == next.size && zip(next).all { (current, new) -> current.adjustTo(new) }
+
+@OptIn(UnstableApi::class)
+private fun EffectStage.adjustTo(next: EffectStage): Boolean = when {
+  this === next -> true
+  this is EffectStage.Gl && next is EffectStage.Gl -> (effect as? AdjustableEffect)?.takeValuesFrom(next.effect) == true
+  this is EffectStage.Blur && next is EffectStage.Blur -> radius == next.radius
+  else -> false
+}
+
+/** Media3 crops in normalized device coordinates: -1..1 with the origin at the centre and y pointing up. */
+@OptIn(UnstableApi::class)
+private fun toNdcCrop(rect: CropRect, frameWidth: Int, frameHeight: Int): Crop {
+  val left = rect.x * 2f / frameWidth - 1f
+  val right = (rect.x + rect.width) * 2f / frameWidth - 1f
+  val top = 1f - rect.y * 2f / frameHeight
+  val bottom = 1f - (rect.y + rect.height) * 2f / frameHeight
+  return Crop(left, right, bottom, top)
+}
 
 /** The single colour matrix a list holds when that's all it holds, which a Bitmap filter can apply. */
 @OptIn(UnstableApi::class)

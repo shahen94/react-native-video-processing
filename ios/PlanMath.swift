@@ -1,6 +1,6 @@
 import Foundation
 
-struct CropRect {
+struct CropRect: Equatable {
   let x: Int
   let y: Int
   let width: Int

@@ -8,7 +8,7 @@ public final class VideoProcessingImpl: NSObject {
 
   @objc public var onProgress: ((String, Double) -> Void)?
 
-  private let sourceResolver = SourceResolver()
+  private let sourceResolver = SourceResolver.shared
   private let lock = NSLock()
   private var jobs: [String: Task<Void, Never>] = [:]
 

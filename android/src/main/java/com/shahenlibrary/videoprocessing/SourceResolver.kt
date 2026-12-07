@@ -9,7 +9,7 @@ import java.io.File
  * once per process, since MediaExtractor-based reversing and the Trimmer's repeated thumbnail
  * requests both need random access.
  */
-class SourceResolver(private val context: Context) {
+class SourceResolver private constructor(private val context: Context) {
   private val downloader = Downloader(File(context.cacheDir, "rnvp-sources"))
 
   fun resolve(source: String): Uri {
@@ -32,5 +32,16 @@ class SourceResolver(private val context: Context) {
       throw VideoProcessingError(VideoProcessingError.SOURCE, "No file or raw resource named $source")
     }
     return Uri.parse("android.resource://${context.packageName}/$resourceId")
+  }
+
+  companion object {
+    @Volatile
+    private var instance: SourceResolver? = null
+
+    /** One for the whole process, so the module and previews share downloads. */
+    fun get(context: Context): SourceResolver =
+      instance ?: synchronized(this) {
+        instance ?: SourceResolver(context.applicationContext).also { instance = it }
+      }
   }
 }

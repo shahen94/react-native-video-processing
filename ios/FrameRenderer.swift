@@ -1,12 +1,13 @@
 import AVFoundation
 import CoreImage
 
-/// Per-frame work for the export: orient, crop, filter, fit into the output size. Filters run
+/// Per-frame work for the export and the preview: orient, crop, filter, fit into the output size. Filters run
 /// between cropping and fitting, so they see the frame as the user framed it.
 final class FrameRenderer {
   private let context = CIContext.unmanaged()
   private let outputSize: CGSize
-  private let effects: [FrameEffect]
+  /// The preview changes these between frames. Not synchronized with `render`.
+  var effects: [FrameEffect]
   private let background: CIImage
 
   init(width: Int, height: Int, effects: [FrameEffect]) {

@@ -127,10 +127,15 @@
   },
   "codegenConfig": {
     "name": "VideoProcessingSpec",
-    "type": "modules",
+    "type": "all",
     "jsSrcsDir": "src",
     "android": {
       "javaPackageName": "com.shahenlibrary.videoprocessing"
+    },
+    "ios": {
+      "componentProvider": {
+        "VideoProcessingPreview": "VideoProcessingPreviewView"
+      }
     }
   },
   "prettier": {

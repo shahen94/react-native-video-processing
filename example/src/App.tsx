@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Trimmer, type TrimRange } from 'react-native-video-processing';
+import {
+  Trimmer,
+  useVideoProcessing,
+  type TrimRange,
+} from 'react-native-video-processing';
 import { FilterGallery } from './FilterGallery';
-import { GlitchPreview } from './GlitchPreview';
+import { PreviewDemo } from './PreviewDemo';
 import { cases, runSelfTest, type CaseResult } from './selfTest';
 
 const landscape = require('../assets/fixtures/landscape.mp4');
@@ -10,6 +14,7 @@ const landscape = require('../assets/fixtures/landscape.mp4');
 export default function App({ isVirtualDevice = false }: AppProps) {
   const [results, setResults] = useState<CaseResult[]>([]);
   const [range, setRange] = useState<TrimRange>();
+  const [video, uri, edit] = useVideoProcessing(landscape);
   const isDone = results.length === cases.length;
   const failed = results.filter((result) => !result.passed);
   const failures = failed.length;
@@ -32,7 +37,10 @@ export default function App({ isVirtualDevice = false }: AppProps) {
             testID="trimmer"
             source={landscape}
             minDuration={0.5}
-            onChange={setRange}
+            onChange={(next) => {
+              setRange(next);
+              edit.trim(next.startTime, next.endTime);
+            }}
             currentTime={range?.startTime}
           />
           <Text style={styles.caption}>
@@ -64,7 +72,7 @@ export default function App({ isVirtualDevice = false }: AppProps) {
       )}
       <ScrollView contentContainerStyle={styles.results}>
         {/* Waits for the self-test, so the two don't compete for decoders. */}
-        {isDone && <GlitchPreview source={landscape} />}
+        {isDone && <PreviewDemo video={video} uri={uri} edit={edit} />}
         {results.map((result) => (
           <View key={result.name} style={styles.row}>
             <Text style={styles.name}>
