@@ -1,3 +1,5 @@
+uniform float uAmount;
+
 // Dave Hoskins' hash: no sin(), so it stays stable on mediump-only GPUs.
 float hash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
