@@ -56,7 +56,19 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" example/ios/build/DerivedData/Build/Products/Release-iphonesimulator/VideoProcessingExample.app
-          maestro --device "$UDID" test example/.maestro/selftest.yaml --test-output-dir maestro-ios
+          # Slow runners can stall the simulator until Maestro loses it, so that gets one retry.
+          # A failed assertion is a real result and never does.
+          set -o pipefail
+          for attempt in 1 2; do
+            if maestro --device "$UDID" test example/.maestro/selftest.yaml --test-output-dir maestro-ios 2>&1 | tee selftest.log; then
+              exit 0
+            fi
+            if grep -q "Assertion '" selftest.log; then
+              exit 1
+            fi
+            echo "::warning::Maestro lost the simulator on attempt $attempt"
+          done
+          exit 1
 
       - name: Upload Maestro output
         if: always()
