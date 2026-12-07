@@ -9,7 +9,7 @@ export const SHADER_FORMAT_VERSION = 1;
  */
 export function toNativeShader(
   module: ShaderModule,
-  values: Record<string, number | readonly number[]> = {}
+  values: ShaderParams = {}
 ): NativeShader {
   const isSupportedFormat = module.formatVersion === SHADER_FORMAT_VERSION;
   if (!isSupportedFormat) {
@@ -31,6 +31,9 @@ export function toNativeShader(
       throw invalidOptions(
         `${param.name} is a ${param.type} and takes ${expected} numbers, got ${components.length}`
       );
+    }
+    if (!components.every(Number.isFinite)) {
+      throw invalidOptions(`${param.name} must be made of finite numbers`);
     }
     components.forEach((component, index) => {
       params[param.offset / 4 + index] = component;
@@ -68,7 +71,10 @@ const COMPONENT_COUNTS: Record<ShaderParamType, number> = {
 
 export type ShaderParamType = 'float' | 'vec2' | 'vec3' | 'vec4' | 'mat4';
 
-/** What `scripts/build-shaders.mjs` generates for each shader. */
+/** Values by parameter name: a number for a `float`, an array for vectors and matrices. */
+export type ShaderParams = Record<string, number | readonly number[]>;
+
+/** A compiled shader, as `shader-compiler/index.js` returns it. */
 export type ShaderModule = {
   readonly id: string;
   readonly formatVersion: number;
