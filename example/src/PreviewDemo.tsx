@@ -1,30 +1,38 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  ProcessingBuilder,
   VideoPreview,
   type PreviewProgressEvent,
-  type TrimRange,
+  type ProcessingBuilder,
+  type VideoEdit,
   type VideoPreviewRef,
-  type VideoSource,
 } from 'react-native-video-processing';
 import glitch from './shaders/glitch.frag';
 
-/** Plays `source` through glitch.frag live; the slider changes the shader's `uAmount`. */
-export function PreviewDemo({ source, range }: PreviewDemoProps) {
+/** Plays the edit through glitch.frag live; the slider changes the shader's `uAmount`. */
+export function PreviewDemo({ video, uri, edit }: PreviewDemoProps) {
   const preview = useRef<VideoPreviewRef>(null);
   const [amount, setAmount] = useState(0.8);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState<PreviewProgressEvent>();
+  const [exported, setExported] = useState<number>();
   const [error, setError] = useState<string>();
 
-  const clip = new ProcessingBuilder(source);
-  const trimmed = range ? clip.trim(range.startTime, range.endTime) : clip;
-  const edit = trimmed.filter({
-    type: 'shader',
-    shader: glitch,
-    params: { uAmount: amount },
-  });
+  useEffect(() => {
+    edit.filter({
+      type: 'shader',
+      shader: glitch,
+      params: { uAmount: amount },
+    });
+  }, [edit, amount]);
+
+  const exportVideo = () => {
+    setExported(0);
+    edit
+      .export({ onProgress: setExported })
+      .catch((reason) => setError(String(reason)))
+      .finally(() => setExported(undefined));
+  };
 
   return (
     <View style={styles.container}>
@@ -33,7 +41,7 @@ export function PreviewDemo({ source, range }: PreviewDemoProps) {
         ref={preview}
         testID="video-preview"
         style={styles.screen}
-        edit={edit}
+        edit={video}
         paused={paused}
         loop
         muted
@@ -62,6 +70,20 @@ export function PreviewDemo({ source, range }: PreviewDemoProps) {
       <Slider testID="preview-amount" value={amount} onChange={setAmount} />
       <Text testID="preview-amount-value" style={styles.caption}>
         Strength {amount.toFixed(2)}
+      </Text>
+      <Pressable
+        testID="preview-export"
+        disabled={exported !== undefined}
+        onPress={exportVideo}
+      >
+        <Text style={styles.button}>
+          {exported === undefined
+            ? 'Export'
+            : `Exporting ${Math.round(exported * 100)}%`}
+        </Text>
+      </Pressable>
+      <Text testID="preview-uri" numberOfLines={1} style={styles.caption}>
+        {uri ? `Saved ${uri.split('/').pop()}` : 'Not exported'}
       </Text>
       {error && <Text style={styles.error}>{error}</Text>}
     </View>
@@ -125,8 +147,9 @@ const styles = StyleSheet.create({
 // ---------------------------------------------------------------------------
 
 type PreviewDemoProps = {
-  source: VideoSource;
-  range?: TrimRange;
+  video: ProcessingBuilder;
+  uri: string | null;
+  edit: VideoEdit;
 };
 
 type SliderProps = {
